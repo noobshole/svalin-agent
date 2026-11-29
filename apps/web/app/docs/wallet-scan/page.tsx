@@ -24,7 +24,7 @@ export default function WalletScanPage() {
       title="Risk report"
     >
       <h2 id="get">What you get</h2>
-      <p>Svalin returns a priced portfolio and a risk report: a score from 0, the safest, to 100, a grade from A to F, and findings with next steps.</p>
+      <p>Svalin returns a priced portfolio and a risk report: a score from 0, the safest, to 100, a grade from A to F, and findings that say what each risk means for the wallet.</p>
       <p>
         On NEAR, a report also says what the wallet would actually fetch if everything were sold now. A position that is large next to the real money in its
         pools cannot be sold at its quoted price, so a wallet that looks rich may not be.

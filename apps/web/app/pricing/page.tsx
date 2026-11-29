@@ -35,7 +35,7 @@ export default async function PricingPage() {
           </Plan>
           <Plan highlight link={{ href: "#checkout", label: "Get Pro" }} name="Svalin Pro" note="or $90 a year" price={`${proPrice} a month`}>
             <li>100 calls a day, on the website and in your agent</li>
-            <li>Every next step, and exit prices at any sale size</li>
+            <li>What each finding means, and exit prices at any sale size</li>
             <li>The look-alike check against wallets you paid</li>
           </Plan>
           <Plan link={{ href: "/docs", label: "Read the docs" }} name="For agents" note={`or ${businessPrice} a month for 200,000 calls`} price={`${callPrice} a call`}>

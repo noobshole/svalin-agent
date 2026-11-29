@@ -37,7 +37,7 @@ export function FreeLimitReached({ message }: { message: string }) {
         <Link className="link text-foreground" href="/pricing">
           Svalin Pro
         </Link>{" "}
-        gives you 100 calls a day and shows every next step, for $9 a month. Developers and agents can also{" "}
+        gives you 100 calls a day and shows what each finding means, for $9 a month. Developers and agents can also{" "}
         <Link className="link text-foreground" href="/docs/paying">
           pay per call
         </Link>

@@ -65,7 +65,7 @@ export const paidRoutes: Record<
   brief: {
     path: "/v1/brief/{address}",
     description:
-      "Use when you must explain a Solana wallet's or NEAR account's risk to a person: a headline, a short summary and up to 3 actions, plus the full risk report. Numbers always come from the deterministic engine. Read-only.",
+      "Use when you must explain a Solana wallet's or NEAR account's risk to a person: a headline, a short summary and what the top 3 findings mean, plus the full risk report. Numbers always come from the deterministic engine. Read-only.",
     returns: "Brief",
     tags: ["solana", "risk", "summary", "agent", "llm"],
   },
@@ -152,7 +152,7 @@ export function endpoints(config: AppConfig): Endpoint[] {
     {
       method: "GET",
       path: "/v1/demo/risk/{address}",
-      description: `Free trial of the risk report: ${config.demo.perDay} free calls a day per IP, shared by every free route, back at 00:00 UTC.${config.demo.lockNextSteps ? " Next steps are left out; the paid report has them." : ""}`,
+      description: `Free trial of the risk report: ${config.demo.perDay} free calls a day per IP, shared by every free route, back at 00:00 UTC.${config.demo.lockNextSteps ? " Each finding's action line is left out. The paid report has it." : ""}`,
       price: null,
       returns: "RiskReport",
     },

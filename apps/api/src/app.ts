@@ -785,9 +785,10 @@ export function createApp(config: AppConfig, deps: AppDependencies = {}) {
 }
 
 /**
- * The free report without its next steps: the grade, the score, the exposure and what is wrong
- * stay, and how to fix it is the paid part. The text is left out, not hidden, so it cannot be read
- * from the response.
+ * The free report without each finding's `action` line: the grade, the score, the exposure and
+ * what is wrong stay, and what each finding means in this wallet's numbers is the paid part. The
+ * text is left out, not hidden, so it cannot be read from the response. The flag keeps its old
+ * name, `nextSteps`, so callers don't break.
  */
 export function lockNextSteps(report: RiskReport): RiskReport {
   if (report.findings.length === 0) return report;
@@ -796,7 +797,7 @@ export function lockNextSteps(report: RiskReport): RiskReport {
     findings: report.findings.map((finding) => ({ ...finding, action: null })),
     locked: {
       nextSteps: true,
-      unlock: "Next steps are in the paid report: GET /v1/risk/{address} via x402, or Svalin Pro on the Svalin website.",
+      unlock: "What each finding means for this wallet is in the paid report: GET /v1/risk/{address} via x402, or Svalin Pro on the Svalin website.",
     },
   };
 }

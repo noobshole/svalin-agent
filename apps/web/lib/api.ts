@@ -77,7 +77,7 @@ function scanAnswer(response: Response, body: unknown): ScanResult {
 /**
  * One scan, from the browser so the free limit applies to the visitor: is it safe to pay this
  * address, and how risky is the money it holds. Free, it uses one of today's free calls. With a
- * running Pro code it uses one of the code's calls instead: every next step, and with the
+ * running Pro code it uses one of the code's calls instead: every finding's meaning, and with the
  * visitor's own wallet the check also compares the address with that wallet's recent payments.
  */
 export async function getScan(address: string, signal?: AbortSignal, payer?: string): Promise<ScanResult> {

@@ -58,6 +58,7 @@ describe("exit value", () => {
     const finding = report.findings.find((item) => item.kind === "exit-cost");
     expect(finding).toMatchObject({ severity: "medium", value: 12.5, threshold: 5 });
     expect(finding?.title).toBe("Selling everything now would fetch about $3,500, 12.5% less");
+    expect(finding?.action).toBe("That is $500 below the quoted $4,000. A smaller sale moves the price less.");
   });
 
   it("stays silent below 5% and reports nothing when any position's depth is unknown", () => {
@@ -111,7 +112,7 @@ describe("risk engine", () => {
     expect(report.metrics.largestVolatilePosition).toEqual({ symbol: "SOL (incl. staked)", pct: 80 });
     const concentration = report.findings.find((finding) => finding.kind === "concentration");
     expect(concentration?.severity).toBe("high");
-    expect(concentration?.action).toContain("Consider keeping SOL near");
+    expect(concentration?.action).toBe("If SOL halved and nothing else moved, the wallet would lose about 40.0% of its value.");
   });
 
   it("does not flag concentration in stablecoins", () => {
@@ -220,6 +221,87 @@ describe("risk engine", () => {
   it("maps scores to grades and levels at the boundaries", () => {
     expect([0, 20, 21, 40, 41, 60, 61, 80, 81, 100].map(gradeFor).join("")).toBe("AABBCCDDFF");
     expect([25, 26, 50, 51, 75, 76].map(levelFor)).toEqual(["low", "moderate", "moderate", "elevated", "elevated", "high"]);
+  });
+
+  it("states facts in every line of every finding, never what to do", () => {
+    const wallets: PortfolioOverview[] = [
+      // Concentration, long tail, memecoins, no stablecoins, unstaked SOL, exit cost, spam and a hidden name.
+      {
+        ...overview(
+          [
+            { symbol: "SOL", category: "native", valueUsd: 6_000, exitValueUsd: 6_000 },
+            { symbol: "RUGZ", category: "long-tail", valueUsd: 2_200, exitValueUsd: 500 },
+            { symbol: "BONK", category: "meme", valueUsd: 1_800, exitValueUsd: 1_500 },
+          ],
+          6,
+        ),
+        hiddenNameCount: 1,
+      },
+      // A little in stablecoins and some staked.
+      overview([
+        { symbol: "SOL", category: "native", valueUsd: 6_000 },
+        { symbol: "JitoSOL", category: "liquid-staking", valueUsd: 1_000 },
+        { symbol: "ETH", category: "major", valueUsd: 2_700 },
+        { symbol: "USDC", category: "stablecoin", valueUsd: 300 },
+      ]),
+      overview([
+        { symbol: "USDC", category: "stablecoin", valueUsd: 9_000 },
+        { symbol: "SOL", category: "native", valueUsd: 1_000 },
+      ]),
+      overview([{ symbol: "USDC", category: "stablecoin", valueUsd: 20 }]),
+      overview([], 12),
+    ];
+    const reports = wallets.flatMap((wallet) => [buildRiskReport(wallet, NOW), buildRiskReport({ ...wallet, chain: "near" }, NOW)]);
+    const findings = reports.flatMap((report) => report.findings);
+    expect(new Set(findings.map((finding) => finding.kind))).toEqual(
+      new Set([
+        "concentration",
+        "long-tail-exposure",
+        "meme-exposure",
+        "stable-buffer",
+        "lst-opportunity",
+        "idle-stablecoins",
+        "exit-cost",
+        "hidden-instructions",
+        "unpriced-holdings",
+        "small-portfolio",
+      ]),
+    );
+
+    const lines = [
+      ...findings.flatMap((finding) => [finding.title, finding.summary, finding.action ?? ""]),
+      ...reports.flatMap((report) => {
+        const brief = templateBrief(report, NOW);
+        return [brief.headline, brief.summary, ...brief.actions];
+      }),
+    ];
+    const advice = /\b(consider|should|recommend\w*|suggest\w*|you may want|make sure|we advise)\b/i;
+    const orders = new Set(
+      "keep move sell buy hold decide compare check run treat leave value swap stake size trim rotate take avoid don't do never try use add reduce diversify before cap limit withdraw burn close lend put switch convert rebalance".split(
+        " ",
+      ),
+    );
+    for (const line of lines) {
+      expect(line, line).not.toMatch(advice);
+      for (const sentence of line.split(/(?<=[.!?])\s+/)) {
+        const first = sentence.trim().split(/\s+/)[0]?.toLowerCase().replace(/[^a-z']/g, "") ?? "";
+        expect(orders.has(first), `starts with an order: ${sentence}`).toBe(false);
+      }
+    }
+  });
+
+  it("says how much of the wallet moves with token prices, without printing 100.0% for a few cents of stablecoins", () => {
+    const line = (stable: number) =>
+      buildRiskReport(
+        overview([
+          { symbol: "SOL", category: "native", valueUsd: 10_000 - stable },
+          { symbol: "USDC", category: "stablecoin", valueUsd: stable },
+        ]),
+        NOW,
+      ).findings.find((finding) => finding.kind === "stable-buffer")?.action;
+    expect(line(0)).toBe("All of the wallet moves with token prices.");
+    expect(line(1)).toBe("Almost all of the wallet moves with token prices.");
+    expect(line(300)).toBe("The other 97.0% of the wallet moves with token prices.");
   });
 
   it("allocations always sum to 10,000 bps", () => {

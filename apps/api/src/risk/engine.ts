@@ -14,14 +14,13 @@ import {
 
 const NATIVE_SYMBOL: Record<SupportedChainKey, string> = { solana: "SOL", near: "NEAR" };
 
-const STAKING_OPTIONS: Record<SupportedChainKey, string> = {
-  solana: "liquid staking tokens such as JitoSOL, mSOL or INF",
-  near: "liquid staking tokens such as stNEAR, LiNEAR or rNEAR, or a validator staking pool,",
-};
-
 /**
  * Svalin's risk engine. Deterministic by design: every number in a report is computed
  * here from holdings, never produced by a language model. See docs/RISK_METHODOLOGY.md.
+ *
+ * Every line of a report states a fact or what would happen, never what to do: no buy, sell or
+ * hold calls, no target shares, no products to use. A finding's `action` says what the finding
+ * means for this wallet, in its own numbers where it can (tested in risk-engine.test.ts).
  */
 
 export const THRESHOLDS = {
@@ -185,7 +184,7 @@ function buildFindings({ metrics, total, dataCoverage, chain, hiddenNames }: Fin
         severity: "info",
         title: "No priced holdings found",
         summary: "Svalin found no tokens with a reliable price in this wallet, so it has no score or grade.",
-        action: "Check that the address is right. A wallet needs at least one priced token to get a grade.",
+        action: "A wallet needs at least one token with a reliable price to get a grade. A new wallet, an empty one and a mistyped address all look like this.",
         value: 0,
         threshold: THRESHOLDS.smallPortfolioUsd,
         confidence: 100,
@@ -201,7 +200,7 @@ function buildFindings({ metrics, total, dataCoverage, chain, hiddenNames }: Fin
       severity: top.pct >= 70 ? "high" : top.pct >= 55 ? "medium" : "low",
       title: `${top.symbol} is ${pct(top.pct)} of the portfolio`,
       summary: `With more than ${THRESHOLDS.concentrationPct}% in one volatile token, that token's price decides most of what the wallet is worth. Overall the money is spread like ${metrics.effectivePositions.toFixed(1)} equal holdings.`,
-      action: `Consider keeping ${top.symbol.replace(" (incl. staked)", "")} near ${THRESHOLDS.concentrationPct}% of the wallet and moving part into stablecoins or another major token.`,
+      action: `If ${top.symbol.replace(" (incl. staked)", "")} halved and nothing else moved, the wallet would lose about ${pct(top.pct / 2)} of its value.`,
       value: top.pct,
       threshold: THRESHOLDS.concentrationPct,
       confidence: conf(top.pct, THRESHOLDS.concentrationPct),
@@ -217,7 +216,9 @@ function buildFindings({ metrics, total, dataCoverage, chain, hiddenNames }: Fin
       summary:
         "These are tokens outside Svalin's list of stablecoins, liquid staking tokens and major coins. Many are hard to sell, have large unlocks coming, or get abandoned by the people who made them." +
         (chain === "near" ? " On NEAR, each one counts toward the score by its Svalin Index grade, less if it has real backing and in full if it has none." : ""),
-      action: "Before adding more, check how easily each one can be sold and who holds the rest of its supply. Size them as if they could go to zero.",
+      action:
+        `If these tokens became worthless, the wallet would lose ${pct(metrics.longTailPct)} of its value.` +
+        (chain === "near" ? " Each one's Svalin Index grade shows how much a $1,000 sale of it would lose." : ""),
       value: metrics.longTailPct,
       threshold: THRESHOLDS.longTailPct,
       confidence: conf(metrics.longTailPct, THRESHOLDS.longTailPct),
@@ -231,7 +232,7 @@ function buildFindings({ metrics, total, dataCoverage, chain, hiddenNames }: Fin
       severity: severityBands(metrics.memePct, [30, 50]),
       title: `${pct(metrics.memePct)} is in memecoins`,
       summary: "Even the biggest memecoins, which are easy to sell, often fall 50 to 80% within weeks.",
-      action: "Decide in advance how much of the wallet can be in memecoins, and sell back down to that share when it grows past it.",
+      action: `A 50% fall in them would cost the wallet about ${pct(metrics.memePct / 2)}, and an 80% fall about ${pct(metrics.memePct * 0.8)}.`,
       value: metrics.memePct,
       threshold: THRESHOLDS.memePct,
       confidence: conf(metrics.memePct, THRESHOLDS.memePct),
@@ -251,7 +252,12 @@ function buildFindings({ metrics, total, dataCoverage, chain, hiddenNames }: Fin
             ? "Almost nothing held in stablecoins"
             : `Only ${pct(metrics.stablecoinPct)} held in stablecoins`,
       summary: "Without stablecoins, paying a fee or covering a loss means selling a token whose price moves, often at a bad time.",
-      action: `Consider keeping at least ${THRESHOLDS.stableBufferPct}% in a major stablecoin such as USDC or USDT.`,
+      action:
+        metrics.stablecoinPct === 0
+          ? "All of the wallet moves with token prices."
+          : metrics.stablecoinPct < 0.05
+            ? "Almost all of the wallet moves with token prices."
+            : `The other ${pct(100 - metrics.stablecoinPct)} of the wallet moves with token prices.`,
       value: metrics.stablecoinPct,
       threshold: THRESHOLDS.stableBufferPct,
       confidence: conf(metrics.stablecoinPct, THRESHOLDS.stableBufferPct),
@@ -266,7 +272,11 @@ function buildFindings({ metrics, total, dataCoverage, chain, hiddenNames }: Fin
       severity: "info",
       title: `${pct(metrics.nativePct)} is unstaked ${native}`,
       summary: `A liquid staking token follows the ${native} price like plain ${native} does, but it also earns staking rewards and can still be sent or sold.`,
-      action: `Compare ${STAKING_OPTIONS[chain]} for part of the unstaked ${native}. Svalin never does this for you.`,
+      action: `Plain ${native} earns no staking rewards. ${
+        metrics.liquidStakingPct === 0
+          ? "None of the wallet is in liquid staking tokens."
+          : `${pct(metrics.liquidStakingPct)} of the wallet is in liquid staking tokens.`
+      }`,
       value: metrics.nativePct,
       threshold: THRESHOLDS.idleNativePct,
       confidence: conf(metrics.nativePct, THRESHOLDS.idleNativePct),
@@ -280,7 +290,7 @@ function buildFindings({ metrics, total, dataCoverage, chain, hiddenNames }: Fin
       severity: "info",
       title: `${pct(metrics.stablecoinPct)} is in stablecoins`,
       summary: "Stablecoins hold their price, but on their own they earn nothing and slowly lose value to inflation.",
-      action: "If this money is not needed soon, audited lending markets or yield-bearing stablecoins can earn something. Check their risks first.",
+      action: "Held as they are, they earn no interest. Interest on stablecoins comes from lending them out, which adds the risk of not getting them back.",
       value: metrics.stablecoinPct,
       threshold: THRESHOLDS.idleStablePct,
       confidence: conf(metrics.stablecoinPct, THRESHOLDS.idleStablePct),
@@ -296,7 +306,7 @@ function buildFindings({ metrics, total, dataCoverage, chain, hiddenNames }: Fin
       title: `Selling everything now would fetch about ${usd(metrics.exitValueUsd)}, ${pct(exitLoss)} less`,
       summary:
         "Some positions are large next to the real money in their trading pools, so selling them would push the price down. This assumes each position is sold on its own, at today's pool depth.",
-      action: "Value these positions at what they would sell for, not at their quoted price. If you need to sell a large one, sell it in parts.",
+      action: `That is ${usd(Math.round(total) - Math.round(metrics.exitValueUsd))} below the quoted ${usd(total)}. A smaller sale moves the price less.`,
       value: exitLoss,
       threshold: THRESHOLDS.exitCostPct,
       confidence: conf(exitLoss, THRESHOLDS.exitCostPct),
@@ -311,7 +321,7 @@ function buildFindings({ metrics, total, dataCoverage, chain, hiddenNames }: Fin
       title: `${hiddenNames} token${hiddenNames === 1 ? " is" : "s are"} named to give orders to whoever reads ${hiddenNames === 1 ? "it" : "them"}`,
       summary:
         "Their names contain instructions, links or encoded text meant for whoever reads them, often an AI agent. It is a known way to trick agents into paying or signing. Svalin shows them as [hidden name].",
-      action: "Treat these tokens as spam. Never act on text from a token's name, and don't visit links from it or swap the tokens.",
+      action: "The trick works only when the reader acts on the text in a name, opens its links or swaps the tokens.",
       value: hiddenNames,
       threshold: 0,
       confidence: 100,
@@ -328,8 +338,8 @@ function buildFindings({ metrics, total, dataCoverage, chain, hiddenNames }: Fin
       kind: "small-portfolio",
       severity: "info",
       title: `Small portfolio ($${total.toFixed(2)})`,
-      summary: "On a small balance, one small trade moves the percentages a lot, so read this report as a rough guide.",
-      action: "Run the report again once the wallet holds more.",
+      summary: "On a small balance, one small trade moves the percentages a lot, so this report is a rough guide.",
+      action: "On a larger balance, the same trade moves these percentages far less.",
       value: round(total, 2),
       threshold: THRESHOLDS.smallPortfolioUsd,
       confidence: 100,
@@ -350,8 +360,8 @@ function unpricedFinding(metrics: RiskReport["metrics"], chain: PortfolioOvervie
       "Tokens with no price are usually spam sent to the wallet. Swapping them or visiting the sites they link to is a common way wallets get drained.",
     action:
       chain === "solana"
-        ? "Leave unknown tokens alone. Burning them and closing their token accounts gets the rent deposit back."
-        : "Leave unknown tokens alone, and don't call the contracts or open the sites they link to.",
+        ? "Burning them and closing their token accounts returns each account's rent deposit, about 0.002 SOL."
+        : "Calling an unknown token's contract runs whatever code its maker wrote.",
     value: metrics.unpricedAssetCount,
     threshold: THRESHOLDS.unpricedCount,
     confidence: 100,

@@ -71,7 +71,7 @@ function FindingRow({ finding }: { finding: RiskFinding }) {
         <h3 className="text-lg font-normal">{typeset(finding.title)}</h3>
         <p className="text-sm text-mutedForeground">{typeset(finding.summary)}</p>
         <p className="text-sm">
-          <span className="text-mutedForeground">Next step: </span>
+          <span className="text-mutedForeground">What it means: </span>
           {finding.action ? typeset(finding.action) : <LockedStep />}
         </p>
       </div>
@@ -80,14 +80,14 @@ function FindingRow({ finding }: { finding: RiskFinding }) {
 }
 
 /**
- * A next step the free report leaves out. The blurred words are a fixed placeholder, never the real
- * advice, which the API does not send in a free report.
+ * A finding's meaning the free report leaves out. The blurred words are a fixed placeholder, never
+ * the real line, which the API does not send in a free report.
  */
 function LockedStep() {
   return (
     <span className="inline-flex flex-wrap items-baseline gap-x-2">
       <span aria-hidden="true" className="select-none text-mutedForeground blur-[3px]">
-        Trim this position over the coming weeks and keep a stable reserve
+        If it halved, the wallet would lose about a third of its value
       </span>
       <Link className="link" href="/pricing">
         Shown with Pro
