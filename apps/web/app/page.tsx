@@ -77,7 +77,7 @@ const QUESTIONS: { question: string; answer: ReactNode }[] = [
     answer: (
       <>
         Scanning is free for 10 addresses a day, with no account. Svalin Pro is $9 a month or $90 a year, paid in USDC from your own wallet. It gives you 100
-        scans or API calls a day, every next step, exit prices at any sale size, and the look-alike check against wallets you paid.{" "}
+        scans or API calls a day, what each finding means, exit prices at any sale size, and the look-alike check against wallets you paid.{" "}
         <Link className="link" href="/pricing">
           See pricing
         </Link>

@@ -19,7 +19,7 @@ const RISK_ANSWER = `{
     {
       "severity": "high",
       "title": "74.7% is in long-tail tokens",
-      "action": "Before adding more, check how easily each one can be sold and who holds the rest of its supply. Size them as if they could go to zero."
+      "action": "If these tokens became worthless, the wallet would lose 74.7% of its value. Each one's Svalin Index grade shows how much a $1,000 sale of it would lose."
     }
   ],
   "methodologyVersion": "2026-11.1"
@@ -71,7 +71,7 @@ export default function QuickStartPage() {
           <code>grade</code> turns the score into a letter from A to F.
         </li>
         <li>
-          <code>findings</code> says what is wrong and what to do next, most severe first.
+          <code>findings</code> says what is wrong and what it means for this wallet, most severe first.
         </li>
         <li>
           <code>methodologyVersion</code> names the exact rules that produced the answer.

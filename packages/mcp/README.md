@@ -12,10 +12,10 @@ per-call limit and a session budget. Svalin never holds your funds and can never
 
 | Tool | Default cost | What it returns |
 | --- | --- | --- |
-| `svalin_risk_scan` | free, 10 a day (shared by the free tools) | Risk score 0-100, grade A-F, exposure metrics, findings (next steps may be locked; the paid report has them) |
+| `svalin_risk_scan` | free, 10 a day (shared by the free tools) | Risk score 0-100, grade A-F, exposure metrics, findings (what each one means may be locked; the paid report has it) |
 | `svalin_risk_report` | $0.002 | Same report, no rate limit |
 | `svalin_portfolio` | $0.002 | Priced holdings with allocation and risk category per token |
-| `svalin_brief` | $0.02 | Headline, summary and up to 3 actions, plus the full report |
+| `svalin_brief` | $0.02 | Headline, summary and what the top 3 findings mean, plus the full report |
 | `svalin_check_recipient` | $0.002 | Before paying someone: allow, caution or block, with reasons (address poisoning, brand-new wallets, tokens and programs) |
 | `svalin_check_recipient_free` | free, 10 a day (shared) | The same check as a free trial, without the payer's history, so it cannot spot a look-alike of an address you paid |
 | `svalin_token_exit` | $0.002 | A NEAR token's grade and exit prices: what selling $1K, $10K, $100K or your own amount would actually fetch |

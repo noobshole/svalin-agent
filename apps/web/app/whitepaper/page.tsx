@@ -112,7 +112,7 @@ export default function WhitepaperPage() {
       </h3>
       <p>
         Given a Solana wallet or a NEAR account, Svalin returns a priced portfolio and a risk report: a score from 0 (safest) to 100, a grade from A
-        to F, and findings with next steps. The score looks at how much rides on a single asset, how large the stablecoin cushion is, and how much
+        to F, and findings that say what each risk means for the wallet. The score looks at how much rides on a single asset, how large the stablecoin cushion is, and how much
         sits in unvetted or meme tokens. It measures how holdings are spread, not whether the owner can be trusted.
       </p>
       <p>

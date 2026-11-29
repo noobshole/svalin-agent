@@ -84,7 +84,7 @@ const envSchema = z.object({
 
   DEMO_REQUESTS_PER_DAY: z.coerce.number().int().nonnegative().default(10),
   DEMO_REQUESTS_PER_DAY_GLOBAL: z.coerce.number().int().nonnegative().default(2000),
-  // "true" leaves each finding's next step out of the free risk report; the paid report keeps it.
+  // "true" leaves each finding's action line (what it means for the wallet) out of the free risk report; the paid report keeps it.
   LOCK_FREE_NEXT_STEPS: z.enum(["true", "false"]).default("false"),
   // How many proxies your host puts in front of the API (Railway, Render and Fly.io: 1).
   TRUSTED_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(1),

@@ -91,7 +91,7 @@ export function createSvalinMcpServer(client: SvalinClient) {
     {
       title: "Portfolio brief (paid)",
       description:
-        "PAID per call in USDC via x402, or from a Svalin key (SVALIN_API_KEY). Headline, 2-4 sentence summary and up to 3 actions for a Solana wallet or NEAR account, plus the full risk report. Best single call for an agent that must explain a wallet to a user. The API sets the price (a fraction of a cent to a few cents) and this server refuses any price above SVALIN_MAX_PRICE_USD. Read-only.",
+        "PAID per call in USDC via x402, or from a Svalin key (SVALIN_API_KEY). Headline, 2-4 sentence summary and what the top 3 findings mean for a Solana wallet or NEAR account, plus the full risk report. Best single call for an agent that must explain a wallet to a user. The API sets the price (a fraction of a cent to a few cents) and this server refuses any price above SVALIN_MAX_PRICE_USD. Read-only.",
       inputSchema: addressInput,
       annotations: { readOnlyHint: true, openWorldHint: true },
     },

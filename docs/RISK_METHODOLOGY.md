@@ -93,6 +93,14 @@ unpriced tokens. Scoring it 0 would grade a fresh or spam-only wallet as an A.
 | `exit-cost` | exit value ≥ 5% below priced value | high ≥ 25, medium ≥ 10, else low |
 | `hidden-instructions` | at least one token named to give its reader orders (see Known limitations) | medium |
 
+Every line of a finding states a fact or what would happen, never what to do: no buy, sell or
+hold calls, no target shares and no products to use. A finding's `action` says what it means for
+this wallet, in its own numbers where it can. For example, "If NEAR halved and nothing else moved,
+the wallet would lose about 26.0% of its value." Until late November 2026 `action` held a
+suggested next step, such as keeping a share in stablecoins. The field and the `kind` names stay,
+so callers don't break, and scores and grades did not change. A test reads every line of every
+finding and fails on advice words or a sentence that starts with an order.
+
 ## Confidence
 
 ```text

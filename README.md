@@ -114,7 +114,7 @@ Each step needs no account and no key.
 6. **The tests pass.**
 
    ```bash
-   pnpm install && pnpm build && pnpm test    # 256 API tests and 36 MCP tests
+   pnpm install && pnpm build && pnpm test    # 258 API tests and 36 MCP tests
    cd guard && cargo test                     # 201 tests: the vault, the registry, the check program
    ```
 
@@ -154,7 +154,7 @@ in it, by rules the owner set.
 | `GET /v1/demo/exit/{contract}` · `/v1/demo/proof/{contract}` | Free, shares the 10 | Exit prices; a grade with its proof |
 | `GET /v1/portfolio/{address}` | $0.002 | Priced holdings and a risk category per token |
 | `GET /v1/risk/{address}` | $0.002 | Score, grade, exposure metrics and findings |
-| `GET /v1/brief/{address}` | $0.02 | Headline, summary and up to 3 actions |
+| `GET /v1/brief/{address}` | $0.02 | Headline, summary and what the top 3 findings mean |
 | `GET /v1/check/{address}?payer=&amountUsd=` | $0.002 | Allow, caution or block, with reasons |
 | `GET /v1/scan/{address}?payer=&amountUsd=` | $0.004 | The check and the risk report together; one call with a pass |
 | `GET /v1/exit/{contract}?amountUsd=` | $0.002 | What selling a NEAR token would actually fetch |

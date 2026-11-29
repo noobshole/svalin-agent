@@ -142,7 +142,7 @@ Settings → Instance Type).
   Prices default to $0.002 for every call except the brief, $0.02, and the scan, $0.004 (the check
   and the risk report together; a pass counts it as one call). Override them with `PRICE_PORTFOLIO_USD`,
   `PRICE_RISK_USD`, `PRICE_BRIEF_USD`, `PRICE_CHECK_USD`, `PRICE_SCAN_USD`, `PRICE_EXIT_USD` and `PRICE_PROOF_USD`. Each visitor gets `DEMO_REQUESTS_PER_DAY` free calls
-  (default 10), and `LOCK_FREE_NEXT_STEPS=true` leaves next steps out of the free risk report.
+  (default 10), and `LOCK_FREE_NEXT_STEPS=true` leaves each finding's action line out of the free risk report.
 
   Grade proofs (`/v1/proof`) are made against the Svalin Ratings registry
   `NEAR_RATINGS_REGISTRY` (default `svalin-ratings-v1.testnet`), read through
@@ -239,7 +239,7 @@ waits for its mainnet key.
       and the website's Pricing and Docs pages say which chains take real USDC.
 - [ ] Pay for one call with real USDC to confirm settlement end to end.
 - [ ] Buy Svalin Pro once with real USDC on the website, check it activates, then set
-      `LOCK_FREE_NEXT_STEPS=true`: the free scan's next steps then need Pro or a paid call.
+      `LOCK_FREE_NEXT_STEPS=true`: the free scan's action lines then need Pro or a paid call.
 - [ ] Update `SVALIN_PAYEES` in `.github/workflows/monitor.yml` to the mainnet receiving accounts.
       The hourly Monitor workflow fails, and GitHub emails you, if a paid route ever names a payee
       outside that list, the Index goes stale, the website's security headers or scripts change, or

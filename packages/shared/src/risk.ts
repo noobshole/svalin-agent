@@ -29,8 +29,9 @@ export const riskFindingSchema = z.object({
   title: z.string().min(1),
   summary: z.string().min(1),
   /**
-   * A concrete, read-only next step. Svalin never executes it. Null in a free report when next
-   * steps are locked (see the report's `locked`).
+   * What the finding means for this wallet, as a fact or what would happen, never what to do.
+   * Before November 2026 this line held a suggested next step. Null in a free report when these
+   * lines are locked (see the report's `locked`).
    */
   action: z.string().min(1).nullable(),
   /** The measured value that triggered the finding (percent unless noted). */
