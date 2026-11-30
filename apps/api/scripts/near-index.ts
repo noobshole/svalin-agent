@@ -58,6 +58,7 @@ import {
   type BackingHistory,
   type TokenStats,
 } from "../src/ratings/near-tokens.js";
+import { readUrl } from "../src/ratings/read-url.js";
 import { gradeMigration } from "../src/ratings/track-record.js";
 import { parseRefPools, poolBackingAmounts, poolDepth, type NearPriceList, type RefDclPool } from "../src/sources/near-source.js";
 
@@ -126,12 +127,9 @@ type CachedStats = {
   metadataAt?: number;
 };
 
-async function get(url: string, init?: RequestInit, attempt = 1): Promise<Response> {
-  const response = await fetch(url, { ...init, signal: AbortSignal.timeout(20_000) });
-  if (response.status === 429 && attempt < 4) {
-    await sleep(2_000 * 2 ** (attempt - 1));
-    return get(url, init, attempt + 1);
-  }
+/** A read that must succeed; a dropped connection, a timeout, 429 or 5xx is tried again first (readUrl). */
+async function get(url: string, init?: RequestInit): Promise<Response> {
+  const response = await readUrl(url, init);
   if (!response.ok) throw new Error(`${new URL(url).host} returned ${response.status}`);
   return response;
 }
@@ -352,7 +350,7 @@ const rated = rateNearTokens(prices, depth, stats, new Date(now), METHODOLOGY);
  * edition; one with a file missing or altered throws, and the search goes on to the day before.
  */
 async function comparedEdition(base: string, sealedDay: string): Promise<ComparedEdition | null> {
-  const fetchOk = (path: string) => fetch(`${base}/${sealedDay}/${path}`, { signal: AbortSignal.timeout(30_000) }).then((r) => (r.ok ? r : null));
+  const fetchOk = (path: string) => readUrl(`${base}/${sealedDay}/${path}`, {}, { timeoutMs: 30_000 }).then((r) => (r.ok ? r : null));
   const record = await fetchOk("edition.json");
   if (!record) return null;
   const edition = indexEditionSchema.parse(await record.json());
@@ -470,7 +468,7 @@ writeFileSync(STATS_FILE, JSON.stringify(Object.fromEntries(cache)));
 
 /** A sealed daily edition from the record on main, or null when it cannot be read. */
 async function sealedEdition(sealedDay: string) {
-  const response = await fetch(`${SEALED_URL}/${sealedDay}/near-token-index.json`, { signal: AbortSignal.timeout(30_000) });
+  const response = await readUrl(`${SEALED_URL}/${sealedDay}/near-token-index.json`, {}, { timeoutMs: 30_000 });
   return response.ok ? nearTokenIndexSchema.parse(await response.json()) : null;
 }
 
@@ -481,7 +479,7 @@ async function sealedEdition(sealedDay: string) {
  */
 async function registryRowsFromInputs(sealedDay: string): Promise<RatedTokenRow[]> {
   const read = async (name: string) => {
-    const response = await fetch(`${SEALED_URL}/${sealedDay}/inputs/${name}.json.gz`, { signal: AbortSignal.timeout(30_000) });
+    const response = await readUrl(`${SEALED_URL}/${sealedDay}/inputs/${name}.json.gz`, {}, { timeoutMs: 30_000 });
     return response.ok ? gunzipSync(Buffer.from(await response.arrayBuffer())).toString("utf8") : null;
   };
   const [sealedPrices, sealedPools, sealedDcl] = await Promise.all([read("prices"), read("pools"), read("dcl-pools")]);
@@ -537,7 +535,8 @@ writeFileSync(resolve(DATA_DIR, "near-track-record.json"), JSON.stringify(trackR
 let quotes: Awaited<ReturnType<typeof intentsQuotes>> | undefined;
 if (V2 && process.env.NEAR_INDEX_INTENTS !== "0") {
   try {
-    quotes = await intentsQuotes(index);
+    // Two tries each: a quote that fails twice is recorded as failed, and ~85 quotes must not stall the run.
+    quotes = await intentsQuotes(index, { fetchImpl: (url, init) => readUrl(url, init, { tries: 2 }) });
     writeFileSync(resolve(DATA_DIR, "near-intents-quotes.json"), JSON.stringify(quotes));
   } catch (error) {
     noteFailure("intents quotes", error);
