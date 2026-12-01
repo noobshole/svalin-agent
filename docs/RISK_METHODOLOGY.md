@@ -169,6 +169,27 @@ read Ref's old `indexer.ref.finance` host, which still answers but whose pool li
 taking in new pools: 2,465 pools against Rhea's 3,175 that day. Switching moved two tokens from F
 to D and changed no other grade.
 
+**When Rhea's price list cannot be read.** Since about 00:00 UTC on 30 November 2026, Rhea's API has
+answered 403 to the Index robot on GitHub. While that lasts, the robot runs with
+`NEAR_INDEX_PRICES=intear-near` and does not call Rhea's API at all
+(`apps/api/src/ratings/intear-near-prices.ts`):
+- The pools are read from NEAR itself at one final block, the same reader as v2's. Both `v1` and
+  `v2` editions then record that block, so v1 counts every Rhea pool rather than Rhea's list of top
+  pools. On the 1 December inputs both gave the same grades.
+- The registry tokens are priced by Intear (`prices.intear.tech`), which indexes NEAR trades with
+  its own indexer. Each price is checked against the price NEAR's deep pools imply (pools with at
+  least $50K on the other side), and a gap over 5% refuses the run. A registry token Intear does
+  not price keeps its last price. A lone pool is not trusted for one: ETH `aurora`'s two pools on
+  NEAR last traded near $3,170 when ETH stood near $1,660.
+- The tokens stay those of Rhea's last price list, so no token leaves the Index. Each takes Intear's
+  price, or else the price of its deepest constant-product pool against a registry token with at
+  least $1,000 on the other side, or else its last price. A grade uses only the registry tokens'
+  prices and the pools, so this mix changes quoted prices, not grades. On 1 December Intear priced
+  3,439 tokens, a pool 14, and 1,684 kept their last price.
+- The index records it as `provenance.priceSource: "intear-near"`, and the archived
+  `inputs/prices.json.gz` is the price list the run graded from, so `index:verify` checks such an
+  edition like any other. The run returns to Rhea once the variable is removed.
+
 **Rhea Finance's own tokens.** RHEA (`token.rhealab.near`) is Rhea Finance's token. REF and
 xREF were converted into it, and Burrow's BRRR holders were offered it, so the Index notes those
 three as replaced by RHEA (`notes[contract].replacedBy`). xRHEA (staked RHEA) and oRHEA (its

@@ -51,7 +51,7 @@ const NEAR_DECIMALS = 24;
 const MAX_POOLS = 10;
 
 /** Registry token contracts on NEAR. Only value held in these counts as pool depth. */
-const REGISTRY_CONTRACTS = new Set(
+export const REGISTRY_CONTRACTS: ReadonlySet<string> = new Set(
   knownTokens.filter((token) => token.chain === "near" && token.address !== NEAR_NATIVE_TOKEN).map((token) => token.address),
 );
 const REGISTRY_QUOTED = [...REGISTRY_CONTRACTS].map((contract) => `"${contract}"`);

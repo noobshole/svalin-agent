@@ -86,6 +86,12 @@ export const indexProvenanceSchema = z.object({
   inputs: z.object({ pricesSha256: sha256Schema, poolsSha256: sha256Schema }),
   /** From near-token-backing-v2: the block the pools were read at. */
   block: nearBlockSchema.optional(),
+  /**
+   * Where the prices came from. Absent means Rhea Finance's price list. `intear-near` means Intear's
+   * price list and NEAR's own pools, used while Rhea's list cannot be read; the tokens stay those of
+   * Rhea's last list.
+   */
+  priceSource: z.enum(["rhea", "intear-near"]).optional(),
 });
 
 /**

@@ -16,6 +16,10 @@
  * NEAR at one final block (recorded in the edition), each grade change since the previous sealed
  * edition given a reason, and NEAR Intents' quotes written beside the grades. During the trial the
  * robot builds both, and v2 reuses v1's market data (its lookup budgets are set to 0).
+ *
+ * NEAR_INDEX_PRICES=intear-near leaves Rhea's web API out, for while it refuses the robot: the pools
+ * are read from NEAR at one final block (as in v2) and the prices come from Intear and those pools
+ * (src/ratings/intear-near-prices.ts), for the tokens of the previous edition's price list.
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -58,14 +62,21 @@ import {
   type BackingHistory,
   type TokenStats,
 } from "../src/ratings/near-tokens.js";
+import { pricesFromIntearAndPools, type PricedFrom } from "../src/ratings/intear-near-prices.js";
 import { readUrl } from "../src/ratings/read-url.js";
 import { gradeMigration } from "../src/ratings/track-record.js";
-import { parseRefPools, poolBackingAmounts, poolDepth, type NearPriceList, type RefDclPool } from "../src/sources/near-source.js";
+import { REGISTRY_CONTRACTS, parseRefPools, poolBackingAmounts, poolDepth, type NearPriceList, type RefDclPool } from "../src/sources/near-source.js";
 
 // Rhea Finance, formerly Ref Finance. Its old indexer.ref.finance host still answers, but its pool
 // list stopped taking in new pools (2,465 against Rhea's 3,175 on 26 November 2026).
 const PRICES_URL = process.env.NEAR_PRICE_API_URL ?? "https://api.rhea.finance/list-token-price";
 const POOLS_URL = process.env.NEAR_POOLS_API_URL ?? "https://api.rhea.finance/list-top-pools";
+/** `rhea` (Rhea's price and pool lists) or `intear-near` (Intear and NEAR itself; see the header). */
+const PRICE_SOURCE = process.env.NEAR_INDEX_PRICES ?? "rhea";
+if (PRICE_SOURCE !== "rhea" && PRICE_SOURCE !== "intear-near") throw new Error(`unknown NEAR_INDEX_PRICES ${PRICE_SOURCE}`);
+const HOLD_RHEA = PRICE_SOURCE === "intear-near";
+// Intear's own indexer of NEAR trades, in the same format as Rhea's price list.
+const INTEAR_PRICES_URL = process.env.INTEAR_PRICE_API_URL ?? "https://prices.intear.tech/list-token-price";
 const RPC_URL = process.env.NEAR_RPC_URL ?? "https://rpc.mainnet.fastnear.com";
 const FASTNEAR_URL = process.env.FASTNEAR_API_URL ?? "https://api.fastnear.com";
 const NEARBLOCKS_URL = process.env.NEARBLOCKS_API_URL ?? "https://api.nearblocks.io";
@@ -181,6 +192,18 @@ async function dclPools(): Promise<RefDclPool[]> {
   }
 }
 
+/**
+ * The price list the previous edition graded from, whose tokens, symbols and decimals the
+ * `intear-near` prices keep: this data directory's, or for v2's first run, v1's (NEAR_INDEX_SEED_FROM).
+ */
+function previousPriceList(): NearPriceList {
+  for (const dir of [DATA_DIR, SEED_FROM]) {
+    const file = dir ? resolve(dir, "inputs/prices.json.gz") : undefined;
+    if (file && existsSync(file)) return JSON.parse(gunzipSync(readFileSync(file)).toString("utf8")) as NearPriceList;
+  }
+  throw new Error("NEAR_INDEX_PRICES=intear-near needs the previous edition's inputs/prices.json.gz");
+}
+
 async function topHolders(contract: string) {
   const response = await get(`${FASTNEAR_URL}/v1/ft/${encodeURIComponent(contract)}/top`);
   const body = (await response.json()) as { accounts?: { account_id: string; balance: string }[] };
@@ -219,25 +242,34 @@ function noteFailure(stage: string, error: unknown) {
 
 const now = Date.now();
 // v1 reads Rhea's list of top pools and the DCL pools as they are now. v2 reads every pool on both
-// contracts at one final block, so the edition says exactly which chain state it graded.
+// contracts at one final block, so the edition says exactly which chain state it graded. With
+// NEAR_INDEX_PRICES=intear-near, v1 reads them that way too, and Rhea's web API is not called.
 let block: NearBlock | undefined;
 let pricesText: string;
 let poolsText: string;
 let dcl: RefDclPool[];
 let poolsRead = 0;
-if (V2) {
+let pricedFrom: PricedFrom | undefined;
+if (V2 || HOLD_RHEA) {
   // If the main endpoint keeps refusing, the same block is read from the next one.
   const rpc = new NearRpc([RPC_URL, ...NEAR_RPC_FALLBACKS]);
   const pinned = await rpc.finalBlock();
   block = pinned;
-  [pricesText, poolsText, dcl] = await Promise.all([
-    get(PRICES_URL).then((r) => r.text()),
-    readChainPools(rpc, pinned.height).then((pools) => {
-      poolsRead = pools.length;
-      return JSON.stringify(pools);
-    }),
+  const [listText, chainPools, chainDcl] = await Promise.all([
+    get(HOLD_RHEA ? INTEAR_PRICES_URL : PRICES_URL).then((r) => r.text()),
+    readChainPools(rpc, pinned.height),
     readChainDclPools(rpc, pinned.height),
   ]);
+  poolsRead = chainPools.length;
+  poolsText = JSON.stringify(chainPools);
+  dcl = chainDcl;
+  if (HOLD_RHEA) {
+    const built = pricesFromIntearAndPools(previousPriceList(), JSON.parse(listText) as NearPriceList, chainPools, REGISTRY_CONTRACTS);
+    pricesText = JSON.stringify(built.prices);
+    pricedFrom = built.from;
+  } else {
+    pricesText = listText;
+  }
 } else {
   [pricesText, poolsText] = await Promise.all([get(PRICES_URL).then((r) => r.text()), get(POOLS_URL).then((r) => r.text())]);
   dcl = await dclPools();
@@ -339,8 +371,8 @@ for (const [contract, cached] of cache) {
   });
 }
 
-// Seal the edition: archive the exact Rhea Finance responses and record their hashes and the code
-// commit, so anyone can recompute every grade (scripts/verify-index.ts).
+// Seal the edition: archive the exact price list and pools it graded from, and record their hashes
+// and the code commit, so anyone can recompute every grade (scripts/verify-index.ts).
 const code = { repository: "https://github.com/noobshole/svalin-agent", commit: process.env.SVALIN_COMMIT ?? "local" };
 const rated = rateNearTokens(prices, depth, stats, new Date(now), METHODOLOGY);
 
@@ -402,7 +434,12 @@ const changes = V2 ? await changesSinceSealed() : undefined;
 
 const index = nearTokenIndexSchema.parse({
   ...rated,
-  provenance: { code, inputs: { pricesSha256: sha256Hex(pricesText), poolsSha256: sha256Hex(poolsText) }, ...(block ? { block } : {}) },
+  provenance: {
+    code,
+    inputs: { pricesSha256: sha256Hex(pricesText), poolsSha256: sha256Hex(poolsText) },
+    ...(block ? { block } : {}),
+    ...(HOLD_RHEA ? { priceSource: "intear-near" as const } : {}),
+  },
   ...(changes ? { changes } : {}),
 });
 // The circuit breaker (src/ratings/edition-guard.ts): an edition that looks broken is refused before
@@ -547,7 +584,8 @@ console.log(
     msg: "near_index_built",
     methodology: index.methodology,
     ...(block ? { block: block.height } : {}),
-    ...(V2 ? { poolsRead } : {}),
+    ...(V2 || HOLD_RHEA ? { poolsRead } : {}),
+    ...(pricedFrom ? { priceSource: PRICE_SOURCE, pricedFrom } : {}),
     ...(changes ? { changesSince: changes.since, changes: Object.keys(changes.tokens).length } : {}),
     ...(quotes
       ? {

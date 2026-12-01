@@ -115,6 +115,9 @@ function EditionLine({ index }: { index: NearTokenIndex }) {
   return (
     <p className="text-sm text-mutedForeground">
       Edition of {editionTime(index.generatedAt)} UTC, {ageLabel(index.generatedAt)}, method <span className="font-mono text-xs">{index.methodology}</span>. A new one comes every few hours.
+      {index.provenance?.priceSource === "intear-near"
+        ? " Rhea Finance's price list cannot be read for now, so its tokens are priced by Intear and by their pools on NEAR."
+        : null}
       {index.provenance ? (
         <>
           {" "}
