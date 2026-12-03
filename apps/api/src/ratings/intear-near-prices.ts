@@ -4,7 +4,7 @@
  *
  * A grade depends only on the registry tokens' USD prices (wNEAR, stablecoins, liquid staking and so
  * on) and the money in the pools, which the robot reads from NEAR itself. So:
- * - Registry tokens take Intear's price (prices.intear.tech, its own indexer of NEAR trades), checked
+ * - Registry tokens take Intear's price (api.intea.rs, its own indexer of NEAR's pools), checked
  *   against the price NEAR's deep pools imply. A gap over `MAX_REGISTRY_GAP` refuses the run, since a
  *   wrong anchor would move every grade. A registry token Intear does not price keeps the last price
  *   it had: a pool alone is not trusted for one. ETH `aurora`, which Intear does not price, has two
@@ -18,6 +18,8 @@ import type { NearPriceList } from "../sources/near-source.js";
 
 /** The largest gap allowed between Intear's price for a registry token and its deep pools' price. */
 export const MAX_REGISTRY_GAP = 0.05;
+/** The oldest block an answer of Intear's API may be as of: an indexer that stopped still answers. */
+const MAX_INTEAR_AGE_MS = 60 * 60 * 1000;
 /** Registry money a pool needs on its other side for its price to check a registry token's. */
 const CHECK_POOL_USD = 50_000;
 /** ... to price a token Intear does not price, other than a registry token. */
@@ -33,6 +35,22 @@ export type PricedFrom = {
   /** Registry tokens Intear does not price, which keep the last price they had. */
   registryCarried: string[];
 };
+
+/**
+ * Intear's answer to `tokens.get` (https://docs.intear.tech/api/reference/tokens/) in Rhea's format.
+ * Throws when it is not that answer or when its block is older than `MAX_INTEAR_AGE_MS`.
+ */
+export function intearPriceList(body: unknown, now: number): NearPriceList {
+  const { timestamp_millis: at, columns, rows } = (body ?? {}) as { timestamp_millis?: unknown; columns?: unknown; rows?: unknown };
+  if (typeof at !== "number" || !Array.isArray(columns) || !Array.isArray(rows)) throw new Error("Intear's API did not answer with tokens");
+  if (now - at > MAX_INTEAR_AGE_MS) throw new Error(`Intear's prices are ${Math.round((now - at) / 60_000)} minutes old`);
+  const [id, symbol, decimals, price] = ["account_id", "symbol", "decimals", "price_usd"].map((name) => {
+    const column = columns.indexOf(name);
+    if (column < 0) throw new Error(`Intear's API left out ${name}`);
+    return column;
+  });
+  return Object.fromEntries(rows.map((row) => [row[id], { price: row[price], decimal: row[decimals], symbol: row[symbol] }]));
+}
 
 /**
  * Each token's price from its deepest two-token constant-product pool against a token in `anchors`,

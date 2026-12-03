@@ -176,16 +176,20 @@ answered 403 to the Index robot on GitHub. While that lasts, the robot runs with
 - The pools are read from NEAR itself at one final block, the same reader as v2's. Both `v1` and
   `v2` editions then record that block, so v1 counts every Rhea pool rather than Rhea's list of top
   pools. On the 1 December inputs both gave the same grades.
-- The registry tokens are priced by Intear (`prices.intear.tech`), which indexes NEAR trades with
-  its own indexer. Each price is checked against the price NEAR's deep pools imply (pools with at
-  least $50K on the other side), and a gap over 5% refuses the run. A registry token Intear does
-  not price keeps its last price. A lone pool is not trusted for one: ETH `aurora`'s two pools on
-  NEAR last traded near $3,170 when ETH stood near $1,660.
+- The registry tokens are priced by Intear (`api.intea.rs`), which indexes NEAR's pools with its own
+  indexer. Prices over an hour old are refused. Each price is checked against the price NEAR's deep
+  pools imply (pools with at least $50K on the other side), and a gap over 5% refuses the run. A
+  registry token Intear does not price keeps its last price. A lone pool is not trusted for one: ETH
+  `aurora`'s two pools on NEAR last traded near $3,170 when ETH stood near $1,660.
+- Until 3 December the robot read Intear's older address, `prices.intear.tech`, which gives no time
+  with its prices. It stopped updating at about 05:34 UTC that day, so the 09:48 UTC edition was
+  graded on prices about four hours old (wNEAR 2% too high, Bitcoin 6%). Graded again with the
+  prices of that moment, no grade in it changes.
 - The tokens stay those of Rhea's last price list, so no token leaves the Index. Each takes Intear's
   price, or else the price of its deepest constant-product pool against a registry token with at
   least $1,000 on the other side, or else its last price. A grade uses only the registry tokens'
-  prices and the pools, so this mix changes quoted prices, not grades. On 1 December Intear priced
-  3,439 tokens, a pool 14, and 1,684 kept their last price.
+  prices and the pools, so this mix changes quoted prices, not grades. On 3 December Intear's API
+  priced 4,566 of the 5,137 tokens and 571 kept their last price.
 - The index records it as `provenance.priceSource: "intear-near"`, and the archived
   `inputs/prices.json.gz` is the price list the run graded from, so `index:verify` checks such an
   edition like any other. The run returns to Rhea once the variable is removed.
