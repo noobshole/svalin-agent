@@ -6,7 +6,7 @@ import { supportedChainKeySchema, walletAddressSchema } from "./address.js";
  * The recipient check answers a different question from the risk report: not "how is this wallet
  * spread?" but "is it safe to send money here?". Version it separately from the risk methodology.
  */
-export const RECIPIENT_CHECK_VERSION = "2026-10.3";
+export const RECIPIENT_CHECK_VERSION = "2026-12.1";
 
 /** Below this age (days) or activity (transactions), a recipient is new enough to be a throwaway. */
 export const NEW_RECIPIENT_DAYS = 7;
