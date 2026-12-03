@@ -82,8 +82,8 @@ How Workers differ from a container host:
   a caller who keeps asking does not use them up. Move to Workers Paid before pass calls near that
   number.
 - The Svalin Index robot and the Monitor run on GitHub, whose timer skips many scheduled runs. Every
-  hour the Worker looks at when each last started. It starts the robot if that was 4 hours ago or
-  more, and the Monitor every hour, both in `svalin-index` (`src/lib/index-timer.ts`). It needs the
+  half hour the Worker looks at when each last started. It starts the robot if that was 4 hours ago
+  or more, and the Monitor every time, both in `svalin-index` (`src/lib/index-timer.ts`). It needs the
   Secret `INDEX_ROBOT_TOKEN`, a fine-grained GitHub token for the `svalin-index` repository only, with
   the permission **Actions: Read and write** and nothing else. Without it the timer does nothing. The
   results are the `"index_timer"` lines in the Worker's **Logs** tab. When the token expires,
@@ -248,7 +248,7 @@ waits for its mainnet key.
 - [ ] Buy Svalin Pro once with real USDC on the website, check it activates, then set
       `LOCK_FREE_NEXT_STEPS=true`: the free scan's action lines then need Pro or a paid call.
 - [ ] Update `SVALIN_PAYEES` in `.github/workflows/monitor.yml` to the mainnet receiving accounts.
-      The hourly Monitor workflow fails, and GitHub emails you, if a paid route ever names a payee
+      The Monitor workflow fails, and GitHub emails you, if a paid route ever names a payee
       outside that list, the Index goes stale, the website's security headers or scripts change, or
       an edition on the ratings registry is not the one the Index robot sealed (retract it at once).
       For a mainnet registry, also set `SVALIN_RATINGS_REGISTRY` and `SVALIN_NEAR_RPC` there, and

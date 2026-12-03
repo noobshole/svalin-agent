@@ -16,11 +16,11 @@ X402_ENV = "testnet"
 [observability]
 enabled = true
 
-# Every hour: start the Svalin Index robot if it has not started for 4 hours, and the Monitor
+# Every half hour: start the Monitor, and the Svalin Index robot if it has not started for 4 hours
 # (src/lib/index-timer.ts).
 # Does nothing until the INDEX_ROBOT_TOKEN secret is set (docs/DEPLOYMENT.md).
 [triggers]
-crons = ["47 * * * *"]
+crons = ["17,47 * * * *"]
 
 # One Durable Object holds the free demo counts for every isolate (src/lib/durable-demo-limiter.ts).
 [[durable_objects.bindings]]

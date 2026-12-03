@@ -70,7 +70,7 @@ export default {
     return app.fetch(request, env, ctx as never);
   },
 
-  /** Cloudflare's hourly timer (wrangler.toml): starts the Index robot and the Monitor when GitHub's own timer has not. */
+  /** Cloudflare's half-hourly timer (wrangler.toml): starts the Index robot and the Monitor when GitHub's own timer has not. */
   async scheduled(_event: unknown, env: Bindings) {
     const token = env.INDEX_ROBOT_TOKEN;
     if (typeof token !== "string" || token === "") return;
