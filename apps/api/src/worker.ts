@@ -7,6 +7,7 @@ import { loadConfig } from "./env.js";
 import { createClientIpResolver } from "./lib/client-ip.js";
 import { DurableDemoLimiter, type DemoLimiterNamespace } from "./lib/durable-demo-limiter.js";
 import { DurableKeyStore } from "./lib/durable-key-store.js";
+import { startIndexIfLate } from "./lib/index-timer.js";
 import { AnalyticsUsage, type AnalyticsDataset } from "./lib/usage.js";
 import { startupSummary } from "./startup-log.js";
 
@@ -67,5 +68,16 @@ export default {
       );
     }
     return app.fetch(request, env, ctx as never);
+  },
+
+  /** Cloudflare's hourly timer (wrangler.toml): starts the Index robot when GitHub's own timer has not. */
+  async scheduled(_event: unknown, env: Bindings) {
+    const token = env.INDEX_ROBOT_TOKEN;
+    if (typeof token !== "string" || token === "") return;
+    try {
+      console.log(JSON.stringify({ level: "info", msg: "index_timer", ...(await startIndexIfLate(token)) }));
+    } catch (error) {
+      console.error(JSON.stringify({ level: "error", msg: "index_timer_failed", error: error instanceof Error ? error.message : "unknown" }));
+    }
   },
 };
