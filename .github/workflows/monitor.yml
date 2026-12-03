@@ -2,10 +2,13 @@ name: Monitor
 
 # Every hour: the API answers, payments go to our own accounts, the Index is fresh, and the website
 # serves its security headers and only its own scripts. A failed run emails the repository owner.
+# GitHub's timer skips many of these runs, so svalin-index has a workflow that calls this one, and
+# the API's own timer starts it every hour (apps/api/src/lib/index-timer.ts).
 on:
   schedule:
     - cron: "17 * * * *"
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
@@ -17,6 +20,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # Named, because a call from svalin-index would otherwise check out svalin-index.
+          repository: noobshole/svalin-agent
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:

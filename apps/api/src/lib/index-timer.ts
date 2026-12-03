@@ -1,8 +1,8 @@
 /**
- * Starts the Svalin Index robot when GitHub's own timer has not. GitHub skips most hourly runs of a
- * scheduled workflow when it is busy, so the Index could go a day without an edition. Cloudflare's
- * timer calls this every hour (wrangler.toml); it asks GitHub when the robot last started, and starts
- * it only when that is long ago.
+ * Starts the Svalin Index robot and the Monitor when GitHub's own timer has not. GitHub skips most
+ * hourly runs of a scheduled workflow when it is busy, so the Index could go a day without an edition
+ * and a forged grade on NEAR without an alarm. Cloudflare's timer calls this every hour
+ * (wrangler.toml); it asks GitHub when a workflow last started, and starts it only when that is long ago.
  *
  * The token is a fine-grained GitHub token for the robot's repository alone, with "Actions: read and
  * write" and nothing else: it can start and stop runs there, and cannot change code. Without it,
@@ -10,13 +10,25 @@
  */
 import { callFetch } from "./fetch.js";
 
-const WORKFLOW_URL = "https://api.github.com/repos/noobshole/svalin-index/actions/workflows/build.yml";
-/** Long enough that a run GitHub starts itself is left alone, short enough for several editions a day. */
-export const START_AFTER_MS = 4 * 60 * 60 * 1000;
+const WORKFLOWS_URL = "https://api.github.com/repos/noobshole/svalin-index/actions/workflows";
+const MINUTE_MS = 60 * 1000;
 
-export async function startIndexIfLate(token: string, now = Date.now(), fetchImpl: typeof fetch = callFetch) {
+/** The workflows this timer looks after, and how long after its last start each one is late. */
+export const TIMED_WORKFLOWS = [
+  // Long enough that a run GitHub starts itself is left alone, short enough for several editions a day.
+  { workflow: "build.yml", lateAfterMs: 240 * MINUTE_MS },
+  // Every hour. Under 60 minutes, because the timer itself can be a few minutes early or late.
+  { workflow: "monitor.yml", lateAfterMs: 50 * MINUTE_MS },
+] as const;
+
+export async function startIfLate(
+  token: string,
+  { workflow, lateAfterMs }: { workflow: string; lateAfterMs: number },
+  now = Date.now(),
+  fetchImpl: typeof fetch = callFetch,
+) {
   const ask = async (path: string, init: RequestInit = {}) => {
-    const response = await fetchImpl(`${WORKFLOW_URL}${path}`, {
+    const response = await fetchImpl(`${WORKFLOWS_URL}/${workflow}${path}`, {
       ...init,
       headers: {
         accept: "application/vnd.github+json",
@@ -38,7 +50,7 @@ export async function startIndexIfLate(token: string, now = Date.now(), fetchImp
   const lastStart = runs[0]?.created_at ?? null;
   const age = lastStart === null ? Infinity : now - Date.parse(lastStart);
   if (Number.isNaN(age)) throw new Error("GitHub's last run has no readable date");
-  if (age < START_AFTER_MS) return { started: false, lastStart };
+  if (age < lateAfterMs) return { started: false, lastStart };
 
   await ask("/dispatches", { method: "POST", body: JSON.stringify({ ref: "main" }) });
   return { started: true, lastStart };
