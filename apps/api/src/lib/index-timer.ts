@@ -1,7 +1,7 @@
 /**
  * Starts the Svalin Index robot and the Monitor when GitHub's own timer has not. GitHub skips most
  * hourly runs of a scheduled workflow when it is busy, so the Index could go a day without an edition
- * and a forged grade on NEAR without an alarm. Cloudflare's timer calls this every hour
+ * and a forged grade on NEAR without an alarm. Cloudflare's timer calls this every half hour
  * (wrangler.toml); it asks GitHub when a workflow last started, and starts it only when that is long ago.
  *
  * The token is a fine-grained GitHub token for the robot's repository alone, with "Actions: read and
@@ -17,8 +17,9 @@ const MINUTE_MS = 60 * 1000;
 export const TIMED_WORKFLOWS = [
   // Long enough that a run GitHub starts itself is left alone, short enough for several editions a day.
   { workflow: "build.yml", lateAfterMs: 240 * MINUTE_MS },
-  // Every hour. Under 60 minutes, because the timer itself can be a few minutes early or late.
-  { workflow: "monitor.yml", lateAfterMs: 50 * MINUTE_MS },
+  // Every half hour: vaults trust a new edition of grades an hour after it is put on NEAR, so a forged
+  // one has to be seen before that. Under 30 minutes, because no timer is exact.
+  { workflow: "monitor.yml", lateAfterMs: 25 * MINUTE_MS },
 ] as const;
 
 export async function startIfLate(

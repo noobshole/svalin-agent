@@ -59,10 +59,10 @@ describe("starting the Index robot when GitHub's timer has not", () => {
     expect(odd.requests).toHaveLength(1);
   });
 
-  it("starts the Monitor when its last run is from the hour before, and only then", async () => {
-    const hourly = github(ago(59 * 60 * 1000));
-    await expect(startIfLate("token", MONITOR, NOW, hourly.fetchImpl)).resolves.toMatchObject({ started: true });
-    expect(hourly.requests[1]?.url).toBe("https://api.github.com/repos/noobshole/svalin-index/actions/workflows/monitor.yml/dispatches");
+  it("starts the Monitor when its last run is from the half hour before, and only then", async () => {
+    const due = github(ago(29 * 60 * 1000));
+    await expect(startIfLate("token", MONITOR, NOW, due.fetchImpl)).resolves.toMatchObject({ started: true });
+    expect(due.requests[1]?.url).toBe("https://api.github.com/repos/noobshole/svalin-index/actions/workflows/monitor.yml/dispatches");
 
     const justRan = github(ago(20 * 60 * 1000));
     await expect(startIfLate("token", MONITOR, NOW, justRan.fetchImpl)).resolves.toMatchObject({ started: false });

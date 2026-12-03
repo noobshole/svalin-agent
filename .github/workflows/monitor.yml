@@ -1,9 +1,9 @@
 name: Monitor
 
-# Every hour: the API answers, payments go to our own accounts, the Index is fresh, and the website
+# Every half hour: the API answers, payments go to our own accounts, the Index is fresh, and the website
 # serves its security headers and only its own scripts. A failed run emails the repository owner.
-# GitHub's timer skips many of these runs, so svalin-index has a workflow that calls this one, and
-# the API's own timer starts it every hour (apps/api/src/lib/index-timer.ts).
+# GitHub's timer skips most runs, so svalin-index has a workflow that calls this one, and the API's
+# own timer starts it (apps/api/src/lib/index-timer.ts). The schedule below is the backup.
 on:
   schedule:
     - cron: "17 * * * *"
