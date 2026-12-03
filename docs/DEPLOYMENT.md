@@ -81,6 +81,12 @@ How Workers differ from a container host:
   checkouts; past it they fail until 00:00 UTC. Refusals are remembered in each Worker instance, so
   a caller who keeps asking does not use them up. Move to Workers Paid before pass calls near that
   number.
+- The Svalin Index robot runs on GitHub, whose timer skips many scheduled runs. Every hour the Worker
+  looks at when the robot last started and starts it if that was 4 hours ago or more
+  (`src/lib/index-timer.ts`). It needs the Secret `INDEX_ROBOT_TOKEN`, a fine-grained GitHub token
+  for the `svalin-index` repository only, with the permission **Actions: Read and write** and nothing
+  else. Without it the timer does nothing. The result is the `"index_timer"` line in the Worker's
+  **Logs** tab. When the token expires, `"index_timer_failed"` says GitHub answered 401.
 - Payment facilitators are loaded inside the first paid request, and Bazaar discovery metadata
   is off: its schema check generates code at runtime, which Workers forbid.
 - The `"svalin_api_started"` log line appears on the first request after each deploy, in the
