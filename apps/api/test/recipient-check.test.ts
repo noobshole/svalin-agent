@@ -166,6 +166,30 @@ describe("Solana history", () => {
     expect(known).toMatchObject({ kind: "wallet", transactions: 1, createdAt: 1_700_000_000_000, payerSentTo: [], payerReceivedFrom: [] });
     expect(calls.filter((method) => method === "getTransaction")).toHaveLength(1);
   });
+
+  it("counts the USDC payments of a seller whose own address is barely used", async () => {
+    const seller = (own: number, paid: number) => {
+      const asked: string[] = [];
+      const list = (count: number) => Array.from({ length: count }, (_, i) => ({ signature: `s${i}`, blockTime: 1_700_000_000 }));
+      const source = new HeliusPortfolioSource("https://rpc.example", (async (_url, init) => {
+        const { method, params } = JSON.parse(String(init?.body));
+        asked.push(method);
+        if (method === "getAccountInfo") return Response.json({ result: { value: { owner: "11111111111111111111111111111111", executable: false } } });
+        if (method === "getTokenAccountsByOwner") return Response.json({ result: { value: paid > 0 ? [{ pubkey: "UsdcAccount" }] : [] } });
+        return Response.json({ result: list(params[0] === "UsdcAccount" ? paid : own) });
+      }) as typeof fetch);
+      return { asked, signals: source.inspectRecipient(PAYEE, null) };
+    };
+
+    // The transaction that opened the USDC account names both, so it counts once.
+    expect(await seller(1, 301).signals).toMatchObject({ transactions: 301, transactionsAtLeast: false });
+    expect(await seller(1, 1000).signals).toMatchObject({ transactions: 1000, transactionsAtLeast: true, createdAt: 1_700_000_000_000 });
+    expect(await seller(1, 0).signals).toMatchObject({ transactions: 1 });
+
+    const busy = seller(5, 301);
+    expect(await busy.signals).toMatchObject({ transactions: 5 });
+    expect(busy.asked).not.toContain("getTokenAccountsByOwner");
+  });
 });
 
 describe("NEAR history", () => {

@@ -316,7 +316,7 @@ only v2 sees waits its 24 hours.
 
 ## Recipient check: is it safe to pay this address?
 
-`GET /v1/check/{address}` (version `2026-10.3`, `apps/api/src/risk/check.ts`) answers a different
+`GET /v1/check/{address}` (version `2026-12.1`, `apps/api/src/risk/check.ts`) answers a different
 question from the risk report: not how a wallet is spread, but whether to send it money. It is
 deterministic: data sources gather the signals, and one pure function judges them.
 
@@ -343,9 +343,11 @@ transactions (system transfers, and token balance changes per owner). If any par
 cannot be read, the check says so and cautions, because a gap could hide the very payment a
 look-alike imitates. Age and activity come from FastNEAR on NEAR (age is the account's first
 successful receipt) and from up to 1,000 signatures on Solana (more than that counts as
-established). A FastNEAR read that is refused or fails is tried twice more, after waits of 1 and
-2 seconds. Once read, an account's age is kept for a day and its transaction count for 10
-minutes, so checking the same account again gives the same answer without a new read.
+established). USDC payments on Solana reach a wallet's USDC account without naming the wallet, so
+when the wallet has fewer than 5 transactions of its own, that account's are counted too. A
+FastNEAR read that is refused or fails is tried twice more, after waits of 1 and 2 seconds. Once
+read, an account's age is kept for a day and its transaction count for 10 minutes, so checking the
+same account again gives the same answer without a new read.
 
 The free demo (`/v1/demo/check/{address}`, and the free scan `/v1/demo/scan/{address}`) does not
 read the payer's history, the costly part of a check, so it does not catch look-alikes and says so
@@ -387,4 +389,5 @@ in its reasons. The paid check does.
   score, and 2026-10.8 the `hidden-instructions` finding, also outside it. 2026-11.1 weights each
   long-tail NEAR token by its liquidity grade; the other weights and the thresholds are unchanged
   since 2026-10.1. The recipient check is versioned apart: 2026-10.2
-  added look-alike NEAR names, and 2026-10.3 look-alikes of well-known NEAR accounts.
+  added look-alike NEAR names, 2026-10.3 look-alikes of well-known NEAR accounts, and 2026-12.1
+  counts the USDC payments a barely used Solana wallet received.

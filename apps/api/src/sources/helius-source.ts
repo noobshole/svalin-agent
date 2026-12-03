@@ -1,5 +1,5 @@
-import { SOL_NATIVE_MINT, categoriseToken, lookupToken } from "@svalin-agent/chain-config";
-import { portfolioOverviewSchema, type ChainFamily, type PortfolioOverview, type RecipientKind } from "@svalin-agent/shared";
+import { SOL_NATIVE_MINT, categoriseToken, lookupToken, x402Networks } from "@svalin-agent/chain-config";
+import { FEW_TRANSACTIONS, portfolioOverviewSchema, type ChainFamily, type PortfolioOverview, type RecipientKind } from "@svalin-agent/shared";
 
 import { ApiError, tokenAddressError } from "../lib/errors.js";
 import { callFetch } from "../lib/fetch.js";
@@ -52,8 +52,10 @@ const SIGNATURE_CAP = 1000;
 const PAYER_HISTORY = 15;
 /** The newest Solana transaction version Svalin parses; older RPC defaults refuse version 1. */
 const MAX_TRANSACTION_VERSION = 1;
+const USDC_MINT = x402Networks.mainnet.find((network) => network.family === "solana")!.usdc;
 
 type FetchLike = typeof fetch;
+type SolanaSignature = { signature: string; blockTime?: number | null };
 
 /** Records a provider error for the operator; the RPC URL (which holds the API key) is never logged. */
 function upstreamLog(method: string, status: number, message: string | undefined) {
@@ -102,7 +104,7 @@ export class HeliusPortfolioSource implements PortfolioSource {
         recipient,
         { encoding: "base64", dataSlice: { offset: ACCOUNT_TYPE_OFFSET, length: 1 } },
       ]),
-      this.rpc<{ blockTime?: number | null }[]>("getSignaturesForAddress", [recipient, { limit: SIGNATURE_CAP }]),
+      this.rpc<SolanaSignature[]>("getSignaturesForAddress", [recipient, { limit: SIGNATURE_CAP }]),
       payer ? this.payerHistory(payer).catch(() => null) : Promise.resolve(null),
     ]);
 
@@ -114,18 +116,32 @@ export class HeliusPortfolioSource implements PortfolioSource {
     // Under the cap, the oldest signature is the address's first activity.
     const times = signatures.map((entry) => entry.blockTime).filter((time): time is number => typeof time === "number");
     const complete = signatures.length < SIGNATURE_CAP;
+    // USDC arrives in the wallet's token account without naming the wallet, so a seller paid hundreds
+    // of times can look barely used. That account is read only when the wallet's own count is low.
+    const usdc = kind === "wallet" && signatures.length < FEW_TRANSACTIONS ? await this.usdcSignatures(recipient) : [];
     return {
       chain: "solana",
       recipient,
       payer,
       kind,
       createdAt: complete && times.length > 0 ? Math.min(...times) * 1000 : null,
-      transactions: signatures.length,
-      transactionsAtLeast: !complete,
+      transactions: new Set([...signatures, ...usdc].map((entry) => entry.signature)).size,
+      transactionsAtLeast: !complete || usdc.length >= SIGNATURE_CAP,
       payerSentTo: history?.sentTo ?? null,
       payerReceivedFrom: history?.receivedFrom ?? null,
       dataSource: "helius",
     };
+  }
+
+  /** The transactions of the wallet's USDC account, or none if it has no such account. */
+  private async usdcSignatures(wallet: string): Promise<SolanaSignature[]> {
+    const accounts = await this.rpc<{ value?: { pubkey: string }[] }>("getTokenAccountsByOwner", [
+      wallet,
+      { mint: USDC_MINT },
+      { encoding: "base64", dataSlice: { offset: 0, length: 0 } },
+    ]);
+    const account = accounts.value?.[0]?.pubkey;
+    return account ? this.rpc<SolanaSignature[]>("getSignaturesForAddress", [account, { limit: SIGNATURE_CAP }]) : [];
   }
 
   /** Whom the payer paid, and was paid by, in its last few transactions. */
