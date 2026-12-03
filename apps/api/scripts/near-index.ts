@@ -62,7 +62,7 @@ import {
   type BackingHistory,
   type TokenStats,
 } from "../src/ratings/near-tokens.js";
-import { pricesFromIntearAndPools, type PricedFrom } from "../src/ratings/intear-near-prices.js";
+import { intearPriceList, pricesFromIntearAndPools, type PricedFrom } from "../src/ratings/intear-near-prices.js";
 import { readUrl } from "../src/ratings/read-url.js";
 import { gradeMigration } from "../src/ratings/track-record.js";
 import { REGISTRY_CONTRACTS, parseRefPools, poolBackingAmounts, poolDepth, type NearPriceList, type RefDclPool } from "../src/sources/near-source.js";
@@ -75,8 +75,8 @@ const POOLS_URL = process.env.NEAR_POOLS_API_URL ?? "https://api.rhea.finance/li
 const PRICE_SOURCE = process.env.NEAR_INDEX_PRICES ?? "rhea";
 if (PRICE_SOURCE !== "rhea" && PRICE_SOURCE !== "intear-near") throw new Error(`unknown NEAR_INDEX_PRICES ${PRICE_SOURCE}`);
 const HOLD_RHEA = PRICE_SOURCE === "intear-near";
-// Intear's own indexer of NEAR trades, in the same format as Rhea's price list.
-const INTEAR_PRICES_URL = process.env.INTEAR_PRICE_API_URL ?? "https://prices.intear.tech/list-token-price";
+// Intear's own indexer of NEAR's pools (https://docs.intear.tech/api/, no key).
+const INTEAR_API_URL = process.env.INTEAR_API_URL ?? "https://api.intea.rs/tokens?fields=symbol,decimals,price_usd";
 const RPC_URL = process.env.NEAR_RPC_URL ?? "https://rpc.mainnet.fastnear.com";
 const FASTNEAR_URL = process.env.FASTNEAR_API_URL ?? "https://api.fastnear.com";
 const NEARBLOCKS_URL = process.env.NEARBLOCKS_API_URL ?? "https://api.nearblocks.io";
@@ -255,20 +255,20 @@ if (V2 || HOLD_RHEA) {
   const rpc = new NearRpc([RPC_URL, ...NEAR_RPC_FALLBACKS]);
   const pinned = await rpc.finalBlock();
   block = pinned;
-  const [listText, chainPools, chainDcl] = await Promise.all([
-    get(HOLD_RHEA ? INTEAR_PRICES_URL : PRICES_URL).then((r) => r.text()),
+  const [list, chainPools, chainDcl] = await Promise.all([
+    HOLD_RHEA ? get(INTEAR_API_URL).then(async (r) => intearPriceList(await r.json(), Date.now())) : get(PRICES_URL).then((r) => r.text()),
     readChainPools(rpc, pinned.height),
     readChainDclPools(rpc, pinned.height),
   ]);
   poolsRead = chainPools.length;
   poolsText = JSON.stringify(chainPools);
   dcl = chainDcl;
-  if (HOLD_RHEA) {
-    const built = pricesFromIntearAndPools(previousPriceList(), JSON.parse(listText) as NearPriceList, chainPools, REGISTRY_CONTRACTS);
+  if (typeof list !== "string") {
+    const built = pricesFromIntearAndPools(previousPriceList(), list, chainPools, REGISTRY_CONTRACTS);
     pricesText = JSON.stringify(built.prices);
     pricedFrom = built.from;
   } else {
-    pricesText = listText;
+    pricesText = list;
   }
 } else {
   [pricesText, poolsText] = await Promise.all([get(PRICES_URL).then((r) => r.text()), get(POOLS_URL).then((r) => r.text())]);

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { ChainPool } from "../src/ratings/chain-pools.js";
-import { poolPrices, pricesFromIntearAndPools } from "../src/ratings/intear-near-prices.js";
+import { intearPriceList, poolPrices, pricesFromIntearAndPools } from "../src/ratings/intear-near-prices.js";
 import type { NearPriceList } from "../src/sources/near-source.js";
 
 const REGISTRY = new Set(["wrap.near", "usdt.tether-token.near", "aurora"]);
@@ -43,6 +43,33 @@ const pools: ChainPool[] = [
   simple("aurora", raw(8, 18), "wrap.near", raw(8_400, 24)),
   simple("deep.near", raw(10_000, 18), "wrap.near", raw(11_000, 24)),
 ];
+
+describe("Intear's API", () => {
+  const NOW = Date.UTC(2026, 11, 4);
+  const answer = {
+    height: 227392791,
+    timestamp_millis: NOW - 1_000,
+    columns: ["account_id", "price_usd", "symbol", "decimals"],
+    rows: [["wrap.near", "3.4152406301911199954", "wNEAR", 24], ["deep.near", "0", "DEEP", 18]],
+  };
+
+  it("is read into Rhea's format by its column names, with the prices as they were sent", () => {
+    expect(intearPriceList(answer, NOW)).toEqual({
+      "wrap.near": e("3.4152406301911199954", "wNEAR", 24),
+      "deep.near": e("0", "DEEP", 18),
+    });
+  });
+
+  it("is refused when its block is over an hour old", () => {
+    expect(() => intearPriceList({ ...answer, timestamp_millis: NOW - 61 * 60_000 }, NOW)).toThrow(/61 minutes old/);
+  });
+
+  it("is refused when it is something else or a column is missing", () => {
+    expect(() => intearPriceList({ error: { code: "unavailable" } }, NOW)).toThrow(/did not answer with tokens/);
+    expect(() => intearPriceList(null, NOW)).toThrow(/did not answer with tokens/);
+    expect(() => intearPriceList({ ...answer, columns: ["account_id", "symbol", "decimals"] }, NOW)).toThrow(/left out price_usd/);
+  });
+});
 
 describe("prices without Rhea: Intear and NEAR's own pools", () => {
   it("keeps the Index's tokens and prices each from Intear, then its pool, then its last price", () => {
