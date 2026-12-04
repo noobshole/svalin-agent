@@ -2,7 +2,7 @@
   "name": "svalin-mcp",
   "version": "1.0.0",
   "mcpName": "io.github.noobshole/svalin-mcp",
-  "description": "MCP server for Svalin: read-only Solana and NEAR wallet risk reports for AI agents, paid per call in USDC over x402 with a hard spend cap.",
+  "description": "MCP server for Svalin. The shield before the send. Svalin checks the payee, the token and the wallet before an AI agent pays, on NEAR and Solana. Paid per call in USDC over x402 with a hard spend cap.",
   "license": "Apache-2.0",
   "homepage": "https://github.com/noobshole/svalin-agent/tree/main/packages/mcp#readme",
   "bugs": {

@@ -14,11 +14,11 @@ const type = Jost({ subsets: ["latin"], variable: "--font-sans" });
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://svalin.noobshole.workers.dev"),
-  title: "Svalin — read-only risk grades for wallets, tokens and payments",
-  description: "Risk grades for wallets, tokens and payments on NEAR and Solana, for people and AI agents. Free to try, or pay per call in USDC over x402. Svalin can never move funds.",
+  title: "Svalin — the shield before the send",
+  description: "The shield before the send. Svalin checks the payee, the token and the wallet before an AI agent pays, on NEAR and Solana. Free to try, and it can never move funds.",
   openGraph: {
     title: "Svalin — two addresses look alike, their seals can’t",
-    description: "Read-only risk grades for wallets, tokens and payments on NEAR and Solana. It can never move your money.",
+    description: "Svalin checks the payee, the token and the wallet before an AI agent pays, on NEAR and Solana. It can never move your money.",
   },
   twitter: { card: "summary_large_image" },
 };

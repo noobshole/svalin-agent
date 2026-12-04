@@ -168,7 +168,7 @@ export function createPaymentLayer(config: AppConfig, options: PaymentLayerOptio
           tags: route.tags,
           ...(discovery && {
             extensions: declareDiscoveryExtension({
-              pathParams: { address: route.address?.example ?? "7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU" },
+              pathParams: { address: route.address?.example ?? "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM" },
               pathParamsSchema: {
                 type: "object",
                 properties: {

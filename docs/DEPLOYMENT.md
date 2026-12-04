@@ -97,7 +97,7 @@ How Workers differ from a container host:
   Pages** → **Analytics Engine**); until then every deploy of the API fails with error 10089, "You
   need to enable Analytics Engine". Each request is one data point: the route's name, how it
   ended (`paid_x402`, `paid_key`, `free`, `payment_required`, `refused`, `error`), the error code
-  or the recipient check's verdict (`lookalike` when it caught one), the network a payment settled
+  or the payee check's verdict (`lookalike` when it caught one), the network a payment settled
   on, and the chain of the address. Never the address, an IP, a key or the request. Writing never
   holds up or fails a request; Workers Free takes 100,000 a day, and Cloudflare keeps them for
   three months.

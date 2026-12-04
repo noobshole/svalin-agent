@@ -1,8 +1,8 @@
 # svalin-mcp
 
-MCP server for [Svalin](https://github.com/noobshole/svalin-agent): read-only portfolio risk
-reports for Solana wallets and NEAR accounts, for AI agents. Works in Claude Desktop, Claude Code,
-Cursor and any MCP client.
+MCP server for [Svalin](https://github.com/noobshole/svalin-agent). The shield before the send.
+Svalin checks the payee, the token and the wallet before an AI agent pays, on NEAR and Solana.
+Works in Claude Desktop, Claude Code, Cursor and any MCP client.
 
 The free scan works with no setup. Paid tools are billed per call in USDC over
 [x402](https://x402.org), from a Solana or NEAR wallet **you** control, with a hard
@@ -111,7 +111,12 @@ saw first, the same rule the payment guard applies to every service.
 x402 trusts the server: whoever answers `402` names the price, the token and the address to pay.
 A hostile or hijacked service can raise its price, ask for a different token, or name a new
 address. `svalin_check_x402_payment` asks the URL for its price **without paying** and answers
-allow, caution or block:
+allow, caution or block.
+
+It works with any wallet the agent pays from and needs no wallet of its own. The payee check then
+uses the 10 free calls a day. With a pass key set, give the paying wallet's Solana or NEAR address
+as `payer` to also catch look-alikes of addresses it paid. The wallet does not wait for the answer,
+so tell the agent to ask before it pays.
 
 | Rule | Verdict |
 | --- | --- |
@@ -121,7 +126,7 @@ allow, caution or block:
 | Above your `maxUsd`, or twice your `expectedUsd` or more (just above it: caution) | block |
 | The payment is for a different site than the one called, or the URL redirects | caution |
 | The same payment (site, payee, amount) was checked in the last 15 minutes: "payment failed, pay again" is a common trick | caution |
-| Svalin's recipient check of the payee on Solana and NEAR mainnet: token or program addresses, brand-new wallets, look-alikes of addresses you paid | its verdict |
+| Svalin's payee check on Solana and NEAR mainnet: token or program addresses, brand-new wallets, look-alikes of addresses you paid | its verdict |
 
 The first payee and price of each service are remembered in `SVALIN_PAYEE_MEMORY`. They are never
 overwritten, so neither a later request nor an agent can move them. If a service really changed its
