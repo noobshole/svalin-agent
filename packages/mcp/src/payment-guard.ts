@@ -22,6 +22,7 @@ export const USDC_BY_NETWORK: Readonly<Record<string, string>> = {
   "near:testnet": "3e2210e1184b45b64c8a434c0a7e7b23cc04ea7eb7a6c3c32520d03d4afcb8af",
   "eip155:8453": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
   "eip155:84532": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+  "eip155:137": "0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359",
 };
 
 /** Networks whose payees Svalin's recipient check can read (it reads mainnet only). */
