@@ -23,7 +23,7 @@ export default function NotFound() {
             .
           </p>
         </div>
-        <div className="w-full max-w-[min(100%,58vh)] lg:col-span-2 lg:justify-self-center">
+        <div className="half-seal !max-w-[min(100%,38vh)] lg:!max-w-[min(100%,48vh)]">
           <Seal address="404" tone="soft" />
         </div>
       </div>

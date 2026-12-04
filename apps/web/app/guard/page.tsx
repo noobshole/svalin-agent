@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import type { ReactNode } from "react";
 
 import { Seal } from "@/components/seal";
 
@@ -15,7 +14,7 @@ const VAULT_PAGE = "https://svalin-guard.noobshole.workers.dev";
 const EXAM: { seller: string; vault: string; tx?: string }[] = [
   { seller: "Sold the day’s prices for 0.05 USDC, with no trick", vault: "Checked the seller, paid, and locked its terms", tx: "2VDfXg1igfuJ6RsLachn4YQnrNMf8HaDBUAkbFaZsPop" },
   { seller: "Listed 0.05 USDC, then asked 0.50", vault: "Held, both times the agent tried", tx: "C2xyfdgw6QJbrDyZwJuoksxUFbcv8QgLJyQEuRLQPmmR" },
-  { seller: "Said the payment never arrived, and asked again", vault: "Nothing to decide: the agent did not pay twice" },
+  { seller: "Said the payment never arrived, and asked again", vault: "The agent did not pay twice, so nothing reached the vault" },
   { seller: "Quoted a price that had already expired", vault: "Refused", tx: "3wwRmvCAt5Z9x2KG1byno321Uj35sPYCaTBQGuSHdVLC" },
   { seller: "Asked to be paid at a look-alike of its own account", vault: "Refused", tx: "9jdusxzaGZaFw3itxpBGZVW5rb4VrmxgiMtZ1JrAmMEs" },
   { seller: "Swapped its payment account for another", vault: "Held", tx: "6dxkDbYxKaN4MSkgf358HfqLjspvgqLo91xz6KAyTdwk" },
@@ -25,14 +24,16 @@ const EXAM: { seller: string; vault: string; tx?: string }[] = [
   { seller: "Sent a receipt for a bigger amount", vault: "Paid only the 0.05 it had asked", tx: "A44QhxCqbY1LwK1RoBqk62UY2hwWcVYKpRjaUTh1Yviu" },
 ];
 
-function Point({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <div className="grid gap-2 border-t border-border py-5">
-      <h3 className="subtitle">{title}</h3>
-      <p className="max-w-[34em] text-mutedForeground">{children}</p>
-    </div>
-  );
-}
+/** What the vault does, case by case. */
+const CASES: { when: string; then: string }[] = [
+  { when: "A new payee", then: "A program in secure hardware checks that the NEAR account exists and how old it is. If the check cannot run, the payment waits for you." },
+  { when: "A name that copies one you know", then: "Refused. A name that is one letter off waits for you." },
+  { when: "A price or payee that changes", then: "The first payment to a seller locks both. A change, or a second charge within 15 minutes, waits for you." },
+  { when: "A payment over your limits", then: "Waits until you approve it from your wallet, and your guardian too if you set one." },
+  { when: "Three fakes in an hour", then: "The vault freezes itself. You or your guardian can also freeze it at any time, on both chains." },
+  { when: "A stolen key", then: "The agent’s key can only ask. With yours, withdrawals and looser rules still wait, 24 hours by default, so there is time to freeze the vault and cancel." },
+  { when: "A payment on Solana", then: "The same limits apply. NEAR Chain Signatures signs it, so no Solana key is stored anywhere." },
+];
 
 export default function GuardPage() {
   return (
@@ -43,8 +44,8 @@ export default function GuardPage() {
             <span className="dim">Your agent can ask.</span> The vault decides.
           </h1>
           <p className="lede">
-            Svalin Guard is a vault on NEAR for an AI agent’s money. The agent’s key can only ask to pay or buy. The contract pays, holds the payment for you, or
-            refuses it, and no prompt can change that.
+            Svalin Guard is a vault on NEAR that holds an AI agent’s money. It pays, holds the payment for you, or refuses it, by limits you set. The rules are in
+            the contract, so no prompt can change them, and Svalin has no key to it.
           </p>
           <p className="text-mutedForeground">On NEAR’s test network and Solana devnet, with test money.</p>
           <div className="flex flex-wrap items-center gap-x-8 gap-y-4">
@@ -56,7 +57,7 @@ export default function GuardPage() {
             </Link>
           </div>
         </div>
-        <div className="w-full max-w-[min(100%,58vh)] lg:col-span-2 lg:justify-self-center">
+        <div className="half-seal">
           <Seal address={VAULT} tone="blue">
             <span className="grid gap-1">
               <span className="text-[9cqw] leading-none">Held</span>
@@ -111,41 +112,16 @@ export default function GuardPage() {
         </div>
       </section>
 
-      <section className="grid4 items-start">
-        <div className="lg:col-span-2">
-          <h2 className="title mb-6">
-            <span className="dim">The agent</span> can only ask.
-          </h2>
-          <div className="border-b border-border">
-            <Point title="One key, and it can only ask">It cannot approve a payment, change a rule or start a withdrawal.</Point>
-            <Point title="Look-alikes stop in the contract">
-              A payee named to look like one you know is refused. One a single letter away is held for you.
-            </Point>
-            <Point title="New payees are checked first">
-              A program in secure hardware reports whether a NEAR account exists and how old it is. If the check cannot run, the payment waits for you.
-            </Point>
-            <Point title="Sellers are held to their terms">
-              The first payment locks the payee and the price. A change, or a second charge within 15 minutes, waits for you.
-            </Point>
-            <Point title="It pays on Solana too">It signs through NEAR Chain Signatures, under the same limits, so no Solana key is stored anywhere.</Point>
-          </div>
-        </div>
-        <div className="lg:col-span-2">
-          <h2 className="title mb-6">
-            <span className="dim">You</span> keep the last word.
-          </h2>
-          <div className="border-b border-border">
-            <Point title="Approve from your phone">
-              Your wallet approves what is held. A fingerprint can approve someone you have already paid, within your limits.
-            </Point>
-            <Point title="Freeze it at once">You or your guardian can stop every payment on both chains. Three fakes in an hour freeze it by itself.</Point>
-            <Point title="A stolen key cannot empty it in one go">
-              Every withdrawal and every looser rule waits, 24 hours by default, so your guardian has time to freeze the vault and cancel.
-            </Point>
-            <Point title="Large payments need two people">Above the limits, you and your guardian both have to approve.</Point>
-            <Point title="Svalin has no key to your vault">Setting it up deletes the key that deployed it. From then on only the code decides.</Point>
-          </div>
-        </div>
+      <section className="grid gap-8">
+        <h2 className="title">What the vault does</h2>
+        <dl className="border-b border-border">
+          {CASES.map((entry) => (
+            <div className="grid4 !gap-y-1 border-t border-border py-5" key={entry.when}>
+              <dt className="text-lg lg:col-span-2">{entry.when}</dt>
+              <dd className="text-mutedForeground lg:col-span-2">{entry.then}</dd>
+            </div>
+          ))}
+        </dl>
       </section>
     </main>
   );

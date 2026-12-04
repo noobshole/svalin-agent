@@ -201,6 +201,20 @@ summary::-webkit-details-marker {
     }
   }
 
+  /* A seal in its half of the page: centred, and small enough to fit on one screen. */
+  .half-seal {
+    justify-self: center;
+    width: 100%;
+    max-width: min(100%, 58vh);
+    margin-top: 1.75rem;
+  }
+  @media (min-width: 1024px) {
+    .half-seal {
+      grid-column: span 2 / span 2;
+      margin-top: 0;
+    }
+  }
+
   /* The type scale. Nothing on the site sets its own heading size. */
   .display {
     font-weight: 300;
@@ -325,7 +339,9 @@ summary::-webkit-details-marker {
     padding-block: 0.75rem;
   }
   .docs__menu > summary {
-    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
   }
   .docs__main {
     width: 100%;
@@ -569,7 +585,8 @@ summary::-webkit-details-marker {
 .faq__item > summary::-webkit-details-marker {
   display: none;
 }
-.faq__item > summary::after {
+.faq__item > summary::after,
+.docs__menu > summary::after {
   content: "";
   flex: none;
   width: 0.875rem;
@@ -579,7 +596,8 @@ summary::-webkit-details-marker {
     linear-gradient(currentColor, currentColor) center / 1.5px 100% no-repeat;
   transition: transform 0.2s;
 }
-.faq__item[open] > summary::after {
+.faq__item[open] > summary::after,
+.docs__menu[open] > summary::after {
   transform: rotate(45deg);
 }
 .faq__item > p {
@@ -773,6 +791,7 @@ summary::-webkit-details-marker {
     font-size: clamp(44px, 13vw, 84px);
     line-height: 1.04;
     letter-spacing: -0.03em;
+    text-wrap: balance;
     color: hsl(var(--soft-ink));
   }
   .hero__side {
@@ -788,6 +807,7 @@ summary::-webkit-details-marker {
   .hero__seal {
     order: 2;
     display: block;
+    justify-self: center;
     width: 100%;
     max-width: 560px;
   }
@@ -810,7 +830,7 @@ summary::-webkit-details-marker {
   .beat__seal {
     display: block;
     max-width: 560px;
-    margin-bottom: 28px;
+    margin: 0 auto 28px;
   }
   .beat__text {
     max-width: 640px;

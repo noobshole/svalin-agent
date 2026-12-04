@@ -94,10 +94,10 @@ export function DocPage({
 }
 
 /** Where a part of Svalin stands today. */
-export function Status({ kind }: { kind: "live" | "testnet" | "planned" | "research" }) {
+export function Status({ kind, className }: { kind: "live" | "testnet" | "planned" | "research"; className?: string }) {
   const label = { live: "Live", testnet: "On testnet", planned: "Planned", research: "Research" }[kind];
   return (
-    <span className={cn("ml-2 text-sm font-normal tracking-normal", kind === "live" && "text-riskLow", (kind === "testnet" || kind === "planned") && "text-riskMedium", kind === "research" && "text-mutedForeground")}>
+    <span className={cn("ml-2 whitespace-nowrap text-sm font-normal tracking-normal", kind === "live" && "text-riskLow", (kind === "testnet" || kind === "planned") && "text-riskMedium", kind === "research" && "text-mutedForeground", className)}>
       {label}
     </span>
   );

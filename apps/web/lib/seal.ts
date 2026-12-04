@@ -26,12 +26,6 @@ const INKS: Record<Theme, Record<SealTone, string[]>> = {
   },
 };
 
-/** The ink that goes with a grade. A wallet with no grade stays blue. */
-export function gradeSealTone(grade: Grade | null | undefined): SealTone {
-  if (!grade) return "blue";
-  return grade === "A" || grade === "B" ? "green" : grade === "C" ? "amber" : "red";
-}
-
 function fnv(text: string) {
   let hash = 0x811c9dc5;
   for (let i = 0; i < text.length; i += 1) {

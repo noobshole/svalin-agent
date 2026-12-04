@@ -38,7 +38,7 @@ export default async function PassesPage() {
               <th>Pass</th>
               <th>Buy at</th>
               <th>Price</th>
-              <th>Calls, for 30 days</th>
+              <th>For 30 days</th>
             </tr>
           </thead>
           <tbody>
@@ -48,8 +48,10 @@ export default async function PassesPage() {
                 <td>
                   <code>POST {plan.path}</code>
                 </td>
-                <td className="whitespace-nowrap">{price(plan.path, plan.fallback)}</td>
-                <td>{plan.calls}</td>
+                <td className="whitespace-nowrap" data-label="Price">
+                  {price(plan.path, plan.fallback)}
+                </td>
+                <td data-label="For 30 days">{plan.calls}</td>
               </tr>
             ))}
           </tbody>
@@ -66,7 +68,7 @@ export default async function PassesPage() {
       </p>
 
       <h2 id="safe">Keeping the key</h2>
-      <p>The key is in the answer to that one paid call, and only there: Svalin keeps a fingerprint of it, not the key, and cannot show it again.</p>
+      <p>Only the answer to that one paid call carries the key. Svalin keeps a fingerprint of it and cannot show the key again.</p>
 
       <h2 id="renewing">Renewing</h2>
       <p>

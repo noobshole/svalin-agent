@@ -85,7 +85,7 @@ export default function GuardDocsPage() {
       </p>
 
       <h2 id="decisions">How a payment is decided</h2>
-      <p>Every request ends in one of three answers, recorded on NEAR with a reason: paid, held for the owner, or refused. No model takes part.</p>
+      <p>Every request is paid, held for the owner, or refused, and the answer is recorded on NEAR with a reason. No model takes part.</p>
       <div className="table-wrap">
         <table>
           <thead>
@@ -101,7 +101,7 @@ export default function GuardDocsPage() {
             </tr>
             <tr>
               <td>A payee it has never paid</td>
-              <td data-label="The vault">Checked in secure hardware first: refused if the account does not exist, held if it is under a day old or the check cannot run</td>
+              <td data-label="The vault">Checked in secure hardware first. Refused if the account does not exist, held if it is under a day old or the check cannot run</td>
             </tr>
             <tr>
               <td>Over a limit</td>

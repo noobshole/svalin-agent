@@ -19,11 +19,11 @@ export function FreeCallsLeft({ usage }: { usage: Partial<Usage> }) {
   if (left === null || left === undefined) return null;
   return (
     <p className="text-sm text-mutedForeground">
-      {left === 0 ? "No free scans left today" : `${left} free scan${left === 1 ? "" : "s"} left today`}. They come back at midnight UTC, or{" "}
+      {left === 0 ? "No free scans left today" : `${left} free scan${left === 1 ? "" : "s"} left today`}, and they come back at midnight UTC.{" "}
       <Link className="link text-foreground" href="/pricing">
-        get 100 a day with Pro
-      </Link>
-      .
+        Svalin Pro
+      </Link>{" "}
+      gives 100 a day and compares each address with wallets you paid recently.
     </p>
   );
 }
