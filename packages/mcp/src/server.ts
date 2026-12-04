@@ -119,7 +119,7 @@ export function createSvalinMcpServer(client: SvalinClient) {
     {
       title: "Check before paying (paid)",
       description:
-        "PAID per call in USDC via x402, or from a Svalin key (SVALIN_API_KEY). Call before sending money: is it safe to pay this Solana address or NEAR account? Returns allow, caution or block with reasons (token or program addresses, accounts that do not exist, brand-new wallets, and with payer an address imitating one the payer paid recently, which is address poisoning). Read-only; Svalin never moves funds.",
+        "PAID per call in USDC via x402, or from a Svalin key (SVALIN_API_KEY). Call before sending money to a Solana address or NEAR account (the payee check). Returns allow, caution or block with reasons (token or program addresses, accounts that do not exist, brand-new wallets, and with payer an address imitating one the payer paid recently, which is address poisoning). Read-only; Svalin never moves funds.",
       inputSchema: checkInput,
       annotations: { readOnlyHint: true, openWorldHint: true },
     },

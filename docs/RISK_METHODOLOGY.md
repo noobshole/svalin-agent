@@ -318,7 +318,7 @@ reuses v1's market data. Its first run starts from v1's backing history, so on i
 token is graded on the lowest of v1's backing over the last 24 hours and v2's own, and backing that
 only v2 sees waits its 24 hours.
 
-## Recipient check: is it safe to pay this address?
+## Payee check: allow, caution or block
 
 `GET /v1/check/{address}` (version `2026-12.1`, `apps/api/src/risk/check.ts`) answers a different
 question from the risk report: not how a wallet is spread, but whether to send it money. It is
@@ -370,7 +370,7 @@ in its reasons. The paid check does.
 - Positions inside DeFi protocols (LP tokens, lending deposits, perps) are only seen if they are
   held as fungible tokens with a price.
 - The registry is hand-curated. Expanding it improves categorisation.
-- The recipient check sees recent history only: an address the payer paid long ago is not
+- The payee check sees recent history only: an address the payer paid long ago is not
   compared. If a data provider is slow or rate limiting, a check returns "history unavailable"
   cautions rather than guessing. There is no NEAR scam list yet.
 - The well-known list is short and curated: each name was checked to exist on mainnet and run a
@@ -392,6 +392,6 @@ in its reasons. The paid check does.
   has held for 24 hours. 2026-10.7 added exit value and the `exit-cost` finding, outside the
   score, and 2026-10.8 the `hidden-instructions` finding, also outside it. 2026-11.1 weights each
   long-tail NEAR token by its liquidity grade; the other weights and the thresholds are unchanged
-  since 2026-10.1. The recipient check is versioned apart: 2026-10.2
+  since 2026-10.1. The payee check is versioned apart: 2026-10.2
   added look-alike NEAR names, 2026-10.3 look-alikes of well-known NEAR accounts, and 2026-12.1
   counts the USDC payments a barely used Solana wallet received.

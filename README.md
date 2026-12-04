@@ -3,8 +3,8 @@
 [![CI](https://github.com/noobshole/svalin-agent/actions/workflows/ci.yml/badge.svg)](https://github.com/noobshole/svalin-agent/actions/workflows/ci.yml)
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
 
-Svalin grades wallets, tokens and payments on NEAR and Solana for AI agents, and Svalin Guard is a
-vault on NEAR that enforces those grades before an agent's money moves.
+The shield before the send. Svalin checks the payee, the token and the wallet before an AI agent pays, on NEAR and Solana.
+Svalin Guard is a vault on NEAR that enforces the look-alike check and the token grades before an agent's money moves.
 
 Live on testnet: [website](https://svalin.noobshole.workers.dev) ·
 [API](https://svalin-api.noobshole.workers.dev) ·
@@ -34,7 +34,7 @@ money, inside a contract.
 | **Svalin Index** | Grades every NEAR token Rhea Finance prices, NEAR and USDC included, A to F by the real money in its pools, with 30 days of price and backing per token. Rebuilt every few hours; one edition a day is sealed on NEAR. From 1 December 2026 a v2 that reads every pool from NEAR at one block, and says why each grade changed, runs on trial beside it. | [`apps/api`](apps/api), [svalin-index](https://github.com/noobshole/svalin-index) |
 | **Checks** | Before paying an address: allow, caution or block. Wallet risk reports, exit prices and grade proofs. From $0.002 a call in USDC over x402 on NEAR or Solana, with 10 free calls a day. | [`apps/api`](apps/api), [`packages/mcp`](packages/mcp) |
 | **Svalin Guard** | A vault contract. The agent's key can only ask; the vault pays, holds or refuses by the owner's rules, on NEAR and on Solana, and buys a token only if its grade is proven against the sealed edition. | [`guard`](guard) |
-| **Website** | A free scan of any address (whether it is safe to pay, and a grade for the money it holds), the Index, docs and pricing. | [`apps/web`](apps/web) |
+| **Website** | A free scan of any address (allow, caution or block for paying it, and a grade for the money it holds), the Index, docs and pricing. | [`apps/web`](apps/web) |
 
 In more detail:
 
@@ -106,15 +106,15 @@ Each step needs no account and no key.
 
 5. **A vault stopped a cheating seller.** Open
    [the vault page](https://svalin-guard.noobshole.workers.dev/?vault=noobshole-vault.testnet). You
-   should see that an AI agent asked `noobshole-vault.testnet` to pay 1.506 USDC, that the vault
-   paid 0.252 and stopped 1.254, and that it then froze itself. Every decision links to its
-   transaction, and [guard/README.md](guard/README.md#the-exams-on-noobshole-vaulttestnet) explains
-   each one.
+   should see that `noobshole-vault.testnet` froze itself on 12 Nov, that it paid 0.352 USDC and
+   stopped 1.574, and that 1.152 USDC of held payments still wait for the owner. Its **History**
+   links every decision to its transaction, and
+   [guard/README.md](guard/README.md#the-exams-on-noobshole-vaulttestnet) explains each one.
 
 6. **The tests pass.**
 
    ```bash
-   pnpm install && pnpm build && pnpm test    # 280 API tests and 36 MCP tests
+   pnpm install && pnpm build && pnpm test    # 285 API, 37 MCP and 5 website tests
    cd guard && cargo test                     # 201 tests: the vault, the registry, the check program
    ```
 
@@ -148,7 +148,7 @@ in it, by rules the owner set.
 | Endpoint | Price | Returns |
 | --- | --- | --- |
 | `GET /v1/demo/risk/{address}` | Free, 10 calls a day | Risk report |
-| `GET /v1/demo/check/{address}` | Free, shares the 10 | Recipient check, without the payer's history |
+| `GET /v1/demo/check/{address}` | Free, shares the 10 | Payee check, without the payer's history |
 | `GET /v1/demo/scan/{address}` | Free, shares the 10 | The check and the risk report together, for one free call. This is what the website's scan shows |
 | `GET /v1/index/near-tokens` · `/v1/index/near-tokens/daily` | Free | The Svalin Index; each token's price and backing, one point a day for 30 days |
 | `GET /v1/demo/exit/{contract}` · `/v1/demo/proof/{contract}` | Free, shares the 10 | Exit prices; a grade with its proof |
@@ -168,7 +168,8 @@ in it, by rules the owner set.
 
 **MCP.** `svalin-mcp` is not on npm yet, so run it [from source](packages/mcp#from-source). The
 free scan needs no setup; a hot wallet with a few dollars of USDC, or a pass key, unlocks the paid
-tools.
+tools. Its payment guard works with any wallet the agent pays from: the agent asks about an x402
+service first, and the guard answers without paying or signing.
 
 **Any x402 client (TypeScript):**
 
