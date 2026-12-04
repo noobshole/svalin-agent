@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
@@ -95,6 +96,16 @@ const QUESTIONS: { question: string; answer: ReactNode }[] = [
     ),
   },
 ];
+
+// What a link to the website shows in a chat or a post. The other pages show their own title and description.
+export const metadata: Metadata = {
+  openGraph: {
+    siteName: "Svalin",
+    type: "website",
+    title: "Svalin — checks before your AI agent pays",
+    description: "Svalin checks the payee, the token and the wallet before an AI agent pays, on NEAR and Solana. It can never move your money.",
+  },
+};
 
 export default function HomePage() {
   return (

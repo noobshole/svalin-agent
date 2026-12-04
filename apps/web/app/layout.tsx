@@ -16,10 +16,8 @@ export const metadata: Metadata = {
   metadataBase: new URL("https://svalin.noobshole.workers.dev"),
   title: "Svalin — the shield before the send",
   description: "The shield before the send. Svalin checks the payee, the token and the wallet before an AI agent pays, on NEAR and Solana. Free to try, and it can never move funds.",
-  openGraph: {
-    title: "Svalin — two addresses look alike, their seals can’t",
-    description: "Svalin checks the payee, the token and the wallet before an AI agent pays, on NEAR and Solana. It can never move your money.",
-  },
+  // A link preview takes each page’s own title and description, so neither is set here.
+  openGraph: { siteName: "Svalin", type: "website" },
   twitter: { card: "summary_large_image" },
 };
 

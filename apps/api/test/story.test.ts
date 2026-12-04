@@ -43,7 +43,7 @@ describe("one story from catalog.ts", () => {
     expect(description).toContain(`${ONE_LINE} ${SHORT_DESCRIPTION}`);
     const title = /\n {2}title: "([^"]*)"/.exec(layout)?.[1] ?? "";
     expect(title.toLowerCase()).toContain(ONE_LINE.toLowerCase().replace(/\.$/, ""));
-    const preview = /openGraph: \{[^}]*description: "([^"]*)"/.exec(layout)?.[1];
+    const preview = /openGraph: \{[^}]*description: "([^"]*)"/.exec(read("apps/web/app/page.tsx"))?.[1];
     expect(preview).toContain(SHORT_DESCRIPTION);
   });
 

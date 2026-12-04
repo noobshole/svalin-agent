@@ -1,0 +1,1 @@
+Before your AI agent pays, Svalin checks the payee, the token and the wallet, on NEAR and Solana.
