@@ -21,129 +21,202 @@
     <script src="app.js" defer></script>
   </head>
   <body>
-    <header class="top">
-      <div class="wrap top-row">
-        <a class="brand" href="https://svalin.noobshole.workers.dev/guard" aria-label="Svalin Guard on the Svalin website">
+    <div class="shell">
+      <!-- The sidebar: a vault and its parts. The first page and the pages that make a vault have none. On a phone it
+           is a strip across the top. The script fills it for each page. -->
+      <aside class="side" id="side">
+        <a class="brand" href="./" aria-label="Svalin Guard, your vaults">
           <svg aria-hidden="true" viewBox="0 0 32 32">
             <circle cx="16" cy="16" fill="none" r="14.5" stroke="currentColor" stroke-dasharray="1.9 1.25" stroke-width="2" />
             <circle cx="16" cy="16" fill="currentColor" r="8.5" />
           </svg>
           <span>svalin <span class="dim">guard</span></span>
         </a>
-        <div class="top-tools">
-          <a id="pick" class="link pick-link" href="./">Your vaults</a>
+        <div class="side__body" id="side-body"></div>
+      </aside>
+
+      <div class="content">
+        <header class="bar">
+          <!-- A page without a sidebar shows the name here instead. -->
+          <a class="brand bar__brand" href="./" aria-label="Svalin Guard, your vaults">
+            <svg aria-hidden="true" viewBox="0 0 32 32">
+              <circle cx="16" cy="16" fill="none" r="14.5" stroke="currentColor" stroke-dasharray="1.9 1.25" stroke-width="2" />
+              <circle cx="16" cy="16" fill="currentColor" r="8.5" />
+            </svg>
+            <span>svalin <span class="dim">guard</span></span>
+          </a>
+          <div class="bar__wallet" id="bar-wallet"></div>
           <button id="theme" class="theme" type="button" aria-label="Switch between white and dark" title="Switch between white and dark">
             <svg aria-hidden="true" viewBox="0 0 24 24">
               <circle cx="12" cy="12" fill="none" r="9.5" stroke="currentColor" stroke-width="1.6" />
               <path d="M12 2.5a9.5 9.5 0 0 1 0 19z" fill="currentColor" />
             </svg>
           </button>
-        </div>
+        </header>
+
+        <main class="page" id="page" data-view="overview">
+          <!-- Pages without a vault split in two on a wide screen: what the page is, then what to do or know. -->
+          <section class="intro split" id="start-block" hidden>
+            <div class="split__main">
+            <h1>Open your vault, or make a new one.</h1>
+            <p class="lede">A vault holds your AI agent's money and decides every payment the agent asks for. It runs on NEAR testnet, with test money.</p>
+            <p class="note" id="open-unfinished" hidden>A vault you started was not finished. <a class="link" href="?create=1">Finish setting it up</a></p>
+            <div class="start-row">
+              <div id="start-action"></div>
+              <span class="note" id="start-hint">It shows the vaults you own. Your key stays in your wallet.</span>
+            </div>
+            <div class="mine" id="mine" hidden></div>
+            <form class="open" id="open">
+              <label class="form-field" for="open-name"><span class="form-field__label">Or open a vault by its name</span></label>
+              <div class="open__row">
+                <input id="open-name" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="yourname-vault.testnet" />
+                <button type="submit">Open</button>
+              </div>
+            </form>
+            <p class="note tone-refused" id="open-error"></p>
+            </div>
+            <section class="split__side panel how" aria-labelledby="how-title">
+              <h2 id="how-title">How a vault works</h2>
+              <ol class="how__list">
+                <li>
+                  <span class="how__n" aria-hidden="true">1</span>
+                  <div><p>Your agent asks to pay.</p><p class="note">Its key can only ask. It can never pay on its own.</p></div>
+                </li>
+                <li>
+                  <span class="how__n" aria-hidden="true">2</span>
+                  <div><p>The vault checks the payment against your rules.</p><p class="note">Your limits, look-alike payees, the price it locked, a token's grade.</p></div>
+                </li>
+                <li>
+                  <span class="how__n" aria-hidden="true">3</span>
+                  <div><p>Anything unusual waits for you.</p><p class="note">You approve or reject it from your own wallet.</p></div>
+                </li>
+              </ol>
+              <p class="note how__record">
+                In its exam, one vault caught two look-alike payees and a forged grade within an hour, then froze itself.
+                <a class="link" href="?vault=noobshole-vault.testnet">See it</a>
+              </p>
+            </section>
+          </section>
+
+          <section class="intro split" id="create-block" hidden>
+            <div class="split__main">
+              <p class="eyebrow" id="create-step"></p>
+              <div class="stepbar" id="create-bar" aria-hidden="true" hidden><span></span><span></span><span></span><span></span></div>
+              <h1 id="create-title">Create a vault</h1>
+              <p class="lede" id="create-lede">It holds your agent's money and decides every payment the agent asks for. Once it is set up, no key can replace its code or empty it.</p>
+              <div class="create create--lead" id="create-lead" hidden></div>
+            </div>
+            <div class="split__side create" id="create-form"></div>
+          </section>
+
+          <section class="intro" id="vault-intro">
+            <p class="eyebrow" id="network">NEAR</p>
+            <h1 id="title">Svalin Guard vault</h1>
+            <p class="state" id="state" hidden></p>
+            <p class="note record" id="record" hidden data-views="overview waiting"></p>
+            <p class="lede" id="summary">Reading the vault from NEAR…</p>
+            <div class="fund" id="fund" hidden data-views="overview"></div>
+          </section>
+
+          <section class="lead" id="lead" hidden data-views="overview">
+            <p class="lead__label">Waiting for you</p>
+            <p class="lead__value" id="lead-value"></p>
+            <p class="note" id="lead-note"></p>
+          </section>
+
+          <section class="numbers" id="numbers" hidden data-views="overview"></section>
+
+          <section class="block" id="owner-block" hidden data-views="overview">
+            <h2>The owner's controls</h2>
+            <div class="wallet" id="wallet"></div>
+          </section>
+
+          <section class="block" id="peek-block" hidden data-views="overview">
+            <div class="block__head">
+              <h2>Held payments</h2>
+              <a class="link" href="#waiting" id="peek-all"></a>
+            </div>
+            <div class="rows" id="peek"></div>
+            <p class="note" id="peek-note"></p>
+          </section>
+
+          <section class="block" id="recent-block" hidden data-views="overview">
+            <div class="block__head">
+              <h2>Recent</h2>
+              <a class="link" href="#history" id="recent-all"></a>
+            </div>
+            <div class="rows" id="recent"></div>
+          </section>
+
+          <section class="block" id="sentences-block" hidden data-views="overview">
+            <div class="block__head">
+              <h2>Rules</h2>
+              <a class="link" href="#rules">Keys and checks</a>
+            </div>
+            <div class="rows" id="sentences"></div>
+          </section>
+
+          <section class="block" id="held-block" hidden data-views="waiting">
+            <h2>Waiting for you</h2>
+            <p class="note" id="held-note">Your agent cannot approve these. You approve or reject each one from your own wallet. Above the per-payment limit, the guardian approves too.</p>
+            <div class="held-list" id="held"></div>
+          </section>
+
+          <section class="block" id="decisions-block" hidden data-views="history">
+            <h2>Every decision</h2>
+            <p class="note" id="decisions-note">Newest first. Each row links to its transaction.</p>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">When</th>
+                    <th scope="col">Who</th>
+                    <th scope="col">What</th>
+                    <th scope="col">The vault</th>
+                    <th scope="col">Transaction</th>
+                  </tr>
+                </thead>
+                <tbody id="decisions"></tbody>
+              </table>
+            </div>
+            <p class="note"><a class="link" id="csv" href="#">Download every event as CSV</a></p>
+          </section>
+
+          <section class="block" id="rules-block" hidden data-views="rules">
+            <h2>Keys and checks</h2>
+            <dl class="rules" id="rules-list"></dl>
+          </section>
+
+          <section class="block" id="change-block" hidden data-views="rules">
+            <h2>Change the rules</h2>
+            <p class="note" id="change-note"></p>
+            <div class="changes" id="changes"></div>
+          </section>
+
+          <section class="block" id="terms-block" hidden data-views="services">
+            <h2>Services</h2>
+            <p class="note" id="terms-note">The first payment to a service locks who it pays and the price a call. A higher price or another payee waits for you.</p>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Service</th>
+                    <th scope="col">Payee</th>
+                    <th scope="col">Price a call</th>
+                    <th scope="col">Locked</th>
+                  </tr>
+                </thead>
+                <tbody id="terms"></tbody>
+              </table>
+            </div>
+          </section>
+        </main>
+
+        <footer class="foot">
+          Read live from NEAR through FastNEAR's public RPC and transactions API. This page has no server, and your wallet's key never reaches it.
+          <a class="link" href="https://svalin.noobshole.workers.dev/guard">About Svalin Guard</a>
+        </footer>
       </div>
-    </header>
-
-    <main class="wrap">
-      <section class="intro" id="start-block" hidden>
-        <h1><span class="dim">Open your vault.</span> Or make a new one.</h1>
-        <p class="lede">A vault holds your AI agent's money and decides every payment it asks for. On NEAR testnet.</p>
-        <p class="note" id="open-unfinished" hidden>A vault you started was not finished. <a class="link" href="?create=1">Finish setting it up</a></p>
-        <div class="mine" id="mine" hidden></div>
-        <div class="start-row">
-          <div id="start-action"></div>
-          <form class="open" id="open">
-            <span class="or">or</span>
-            <input id="open-name" aria-label="Open a vault by its name" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="yourname-vault.testnet" />
-            <button type="submit">Open</button>
-          </form>
-        </div>
-        <p class="note tone-refused" id="open-error"></p>
-      </section>
-
-      <section class="intro" id="create-block" hidden>
-        <h1 id="create-title">Create a vault</h1>
-        <p class="lede" id="create-lede">It holds your agent's money and decides every payment the agent asks for. Once it is set up, no key can replace its code or empty it.</p>
-        <p class="note" id="create-terms">On NEAR's test network, with test money.</p>
-        <div class="create" id="create-form"></div>
-      </section>
-
-      <section class="intro" id="vault-intro">
-        <p class="eyebrow" id="network">NEAR</p>
-        <h1 id="title">Svalin Guard vault</h1>
-        <p class="lede" id="summary">Reading the vault from NEAR…</p>
-        <div class="fund" id="fund" hidden></div>
-        <p class="updated" id="updated"></p>
-      </section>
-
-      <section class="numbers" id="numbers" hidden></section>
-
-      <section class="block" id="owner-block" hidden>
-        <h2>The owner's controls</h2>
-        <div class="wallet" id="wallet"></div>
-      </section>
-
-      <section class="block" id="change-block" hidden>
-        <h2>Change the rules</h2>
-        <p class="note" id="change-note"></p>
-        <div class="changes" id="changes"></div>
-      </section>
-
-      <section class="block" id="held-block" hidden>
-        <h2>Waiting for the owner</h2>
-        <p class="note">
-          The agent cannot approve these. The owner approves or rejects each one from their own wallet; above the per-payment limit the guardian
-          has to approve too.
-        </p>
-        <div class="held-list" id="held"></div>
-      </section>
-
-      <section class="block" id="decisions-block" hidden>
-        <h2>Every decision</h2>
-        <p class="note" id="decisions-note">Newest first. Each row links to its transaction.</p>
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th scope="col">When</th>
-                <th scope="col">Who</th>
-                <th scope="col">What</th>
-                <th scope="col">The vault</th>
-                <th scope="col">Transaction</th>
-              </tr>
-            </thead>
-            <tbody id="decisions"></tbody>
-          </table>
-        </div>
-        <p class="note"><a class="link" id="csv" href="#">Download every event as CSV</a></p>
-      </section>
-
-      <section class="block" id="terms-block" hidden>
-        <h2>Locked terms</h2>
-        <p class="note">
-          The first payment to a service locks who it pays and the price a call. A higher price or another payee is held for the owner.
-        </p>
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th scope="col">Service</th>
-                <th scope="col">Payee</th>
-                <th scope="col">Price a call</th>
-                <th scope="col">Locked</th>
-              </tr>
-            </thead>
-            <tbody id="terms"></tbody>
-          </table>
-        </div>
-      </section>
-
-      <section class="block" id="rules-block" hidden>
-        <h2>The rules</h2>
-        <dl class="rules" id="rules"></dl>
-      </section>
-    </main>
-
-    <footer class="wrap foot">
-      Read live from NEAR through FastNEAR's public RPC and transactions API. This page has no server, and your wallet's key never reaches it.
-    </footer>
+    </div>
   </body>
 </html>

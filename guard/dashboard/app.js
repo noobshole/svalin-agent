@@ -39,6 +39,16 @@
     "EwBww6PpXguimG1ijW8cGBbKo2v5FoJ93M3AwktSRdoH", // earlier testnet build (vault5.svalin-demo.testnet)
     "8imaKox7WUecR9YeUvS2BRGagB4L48ayE2XxZCqyfKz7", // earlier testnet build (vault2.svalin-demo.testnet)
   ]);
+  /**
+   * Vaults kept as they were after an exam, so their history stays the record of it. A visitor reads
+   * this before the held payments, which have waited since that day on purpose.
+   */
+  const RECORDS = {
+    "noobshole-vault.testnet": {
+      text: "This vault is the record of the exam run on 12 November 2026, on version 0.2.0. At the end of the exam it froze itself after two look-alikes and a forged grade within an hour. It is left that way on purpose, so the payments waiting for the owner below have waited since that day. ",
+      link: "https://github.com/noobshole/svalin-agent/tree/main/guard#the-exams-on-noobshole-vaulttestnet",
+    },
+  };
   const ACCOUNT = /^(?=.{2,64}$)(?:(?:[a-z\d]+[-_])*[a-z\d]+\.)*(?:[a-z\d]+[-_])*[a-z\d]+$/;
   const TX_HASH = /^[1-9A-HJ-NP-Za-km-z]{43,44}$/;
   const REFRESH_MS = 20_000;
@@ -328,8 +338,13 @@
    */
   function account(name) {
     const text = String(name ?? "");
-    if (text.startsWith(SOLANA)) return el("span", {}, mono(text.slice(SOLANA.length)), " on Solana");
-    return /^[0-9a-f]{64}$/.test(text) ? el("span", { class: "mono", title: text }, `${text.slice(0, 8)}…${text.slice(-6)}`) : mono(text);
+    if (text.startsWith(SOLANA)) {
+      const address = text.slice(SOLANA.length);
+      const short = `${address.slice(0, 6)}…${address.slice(-4)}`;
+      return el("span", {}, el("span", { class: "mono addr", title: address }, el("span", { class: "addr__full" }, address), el("span", { class: "addr__short", "aria-hidden": "true" }, short)), " on Solana");
+    }
+    if (/^[0-9a-f]{64}$/.test(text)) return el("span", { class: "mono", title: text }, `${text.slice(0, 8)}…${text.slice(-6)}`);
+    return el("span", { class: text.length <= 32 ? "mono nowrap" : "mono" }, text);
   }
 
   /** The vault's Solana address on Solana's explorer. */
@@ -426,7 +441,7 @@
   /** One row per decision or owner action, oldest first, and the totals behind the summary. */
   function decisions() {
     const rows = [];
-    const totals = { sent: 0n, held: 0n, refused: 0n, approved: 0n, bought: 0n, buyRefused: 0n, buys: 0, refusedBuys: 0, requests: 0 };
+    const totals = { sent: 0n, held: 0n, refused: 0n, approved: 0n, bought: 0n, buyRefused: 0n, buys: 0, refusedBuys: 0, requests: 0, frozenAt: 0 };
     for (const tx of vaultTxs()) {
       const find = (name) => tx.events.find((event) => event.event === name);
       const check = find("payee_checked");
@@ -568,9 +583,11 @@
             if (!bought) add({ what: [`Buy `, mono(String(data.token)), ` with ${money(data.amount)}`], tone: "quiet", verdict: "Checking the grade", notes });
             break;
           case "auto_frozen":
+            totals.frozenAt = tx.at;
             add({ what: [`${data.strikes} look-alikes or forged grades within ${duration(data.within_ms)}`], tone: "refused", verdict: "Froze itself", notes });
             break;
           case "frozen":
+            totals.frozenAt = tx.at;
             add({ what: [`Freeze`], tone: "refused", verdict: data.via === "passkey" ? "Frozen, with the owner's fingerprint" : "Frozen", notes });
             break;
           case "change_proposed":
@@ -626,9 +643,34 @@
 
   /* -------------------------------- rendering -------------------------------- */
 
+  /** A day as "12 Nov", in UTC like every time on the page. */
+  function day(ms) {
+    const date = new Date(ms);
+    return `${date.getUTCDate()} ${MONTHS[date.getUTCMonth()]}`;
+  }
+
+  /** The vault's state in a few words, for the sidebar and the line under its name. */
+  function stateWords(status, frozenAt) {
+    if (state.genuine === false) return ["Not a vault this page can vouch for", "refused"];
+    if (status?.frozen) return [frozenAt ? `Frozen since ${day(frozenAt)}` : "Frozen", "refused"];
+    return ["Open", "paid"];
+  }
+
   function renderSummary(totals, held) {
-    const asked = totals.sent + totals.held + totals.refused;
     const stopped = totals.held + totals.refused - totals.approved;
+    const status = state.status;
+    const [words, tone] = stateWords(status, totals.frozenAt);
+    state.frozenAt = totals.frozenAt;
+    const line = $("state");
+    line.replaceChildren(
+      el("span", { class: `state__mark tone-${tone}` }, el("span", { class: "state__dot", "aria-hidden": "true" }), words),
+      status?.frozen
+        ? " It pays nothing until the owner unfreezes it."
+        : state.genuine !== false && status?.limits
+          ? ` Paid today ${money(status.spent_today)} of ${money(status.limits.daily)}.`
+          : "",
+    );
+    line.hidden = false;
     const summary = $("summary");
     summary.replaceChildren();
     const fund = $("fund");
@@ -640,8 +682,6 @@
         " Its code is not a released build, or a key can still replace it. Do not send it money. ",
       );
     }
-    // A frozen vault says so before anything else.
-    if (state.status?.frozen) summary.append(el("strong", { class: "tone-refused" }, "This vault is frozen."), " It pays nothing until the owner unfreezes it. ");
     if (totals.requests === 0 && totals.buys + totals.refusedBuys === 0) {
       summary.append("No payments yet. Every request the agent makes will show up here, with what the vault did and why.");
       // A new vault's first need: money to guard.
@@ -656,42 +696,123 @@
         );
         fund.hidden = false;
       }
-    } else {
-      if (totals.requests > 0) {
-        summary.append(
-          "The agent asked this vault to pay ",
-          el("strong", {}, money(asked)),
-          ". It paid ",
-          el("strong", {}, money(totals.sent)),
-          ...(totals.approved > 0 ? [" and the owner approved ", el("strong", {}, money(totals.approved)), " more"] : []),
-          ", and stopped ",
-          el("strong", {}, money(stopped)),
-          ". ",
-        );
-      }
-      if (totals.buys + totals.refusedBuys > 0) {
-        summary.append(
-          `It bought ${totals.buys} token${totals.buys === 1 ? "" : "s"} for `,
-          el("strong", {}, money(totals.bought)),
-          ` and refused ${totals.refusedBuys} buy${totals.refusedBuys === 1 ? "" : "s"} worth `,
-          el("strong", {}, money(totals.buyRefused)),
-          ".",
-        );
-      }
     }
+    summary.hidden = summary.childNodes.length === 0;
 
+    // The one number the owner acts on, then the totals behind it.
     const waiting = held.reduce((sum, [, payment]) => sum + big(payment.amount), 0n);
-    const number = (value, label, tone) => el("div", { class: "number" }, el("span", { class: `value${tone ? ` tone-${tone}` : ""}` }, value), el("span", { class: "label" }, label));
-    const onSolana = Boolean(state.status?.solana);
+    $("lead-value").replaceChildren(money(waiting, { ...state.token, symbol: "" }), el("span", { class: "lead__unit" }, state.token?.symbol ?? ""));
+    $("lead-note").textContent = held.length
+      ? `${held.length} payment${held.length === 1 ? "" : "s"} the vault held back`
+      : "Nothing is waiting for you.";
+    $("lead").hidden = false;
+    const number = (value, label) => el("div", { class: "number" }, el("span", { class: "label" }, label), el("span", { class: "value" }, value));
+    const onSolana = Boolean(status?.solana);
     const numbers = [
-      number(money(totals.sent + totals.approved + totals.bought), totals.buys > 0 ? "Paid, token buys included" : "Paid", "paid"),
-      number(money(stopped + totals.buyRefused), "Stopped", stopped + totals.buyRefused > 0n ? "held" : ""),
-      number(money(waiting), `Waiting for the owner, ${held.length} payment${held.length === 1 ? "" : "s"}`, ""),
-      number(state.balance === null ? "?" : money(state.balance), onSolana ? "In the vault on NEAR" : "In the vault now", ""),
+      number(money(totals.sent + totals.approved + totals.bought), totals.buys > 0 ? "Paid, token buys included" : "Paid"),
+      number(money(stopped + totals.buyRefused), "Stopped"),
+      number(state.balance === null ? "?" : money(state.balance), onSolana ? "In the vault on NEAR" : "In the vault"),
     ];
-    if (onSolana) numbers.push(number(state.solanaBalance === null ? "?" : money(state.solanaBalance), "In the vault on Solana", ""));
+    if (onSolana) numbers.push(number(state.solanaBalance === null ? "?" : money(state.solanaBalance), "On Solana"));
     $("numbers").replaceChildren(...numbers);
     $("numbers").hidden = false;
+  }
+
+  /** Copies of a row's parts, so the same words can show on the overview and in the history. */
+  const copyParts = (parts) => (Array.isArray(parts) ? parts.map(copyParts) : parts instanceof Node ? parts.cloneNode(true) : parts);
+
+  /** The newest held payments in one line each, with the owner's buttons; all of them are a click away. */
+  function renderPeek(held, status) {
+    const now = Date.now();
+    const newest = held.slice().sort(([a], [b]) => b - a);
+    const shown = newest.slice(0, 4);
+    $("peek").replaceChildren(
+      ...shown.map(([id, payment]) => {
+        const approvable = now < Number(payment.at_ms) + HELD_MAX_AGE_MS;
+        const first = (payment.reasons ?? [])[0];
+        return el(
+          "div",
+          { class: "row row--held" },
+          el(
+            "div",
+            { class: "row__main" },
+            el("div", { class: "row__what" }, el("strong", {}, money(payment.amount)), " to ", account(payment.payee)),
+            first ? el("div", { class: "row__why" }, reason(first)) : null,
+          ),
+          el("div", { class: "row__when" }, when(Number(payment.at_ms))),
+          el("div", { class: "row__act" }, walletActions(id, payment, status, approvable), fingerprintActions(id, payment, status, approvable)),
+        );
+      }),
+    );
+    const expired = held.filter(([, payment]) => now >= Number(payment.at_ms) + HELD_MAX_AGE_MS).length;
+    const more = held.length - shown.length;
+    $("peek-note").textContent = [
+      more > 0 ? `${more} more.` : "",
+      expired === held.length
+        ? `${held.length === 1 ? "It was" : "Each was"} held more than 7 days ago, so it can only be rejected.`
+        : expired
+          ? `${expired} were held more than 7 days ago, so they can only be rejected.`
+          : "",
+    ]
+      .filter(Boolean)
+      .join(" ");
+    $("peek-all").textContent = `Open all ${held.length}`;
+    $("peek-block").hidden = held.length === 0;
+  }
+
+  /** The newest decisions in one line each; the history has every one, with its transaction. */
+  function renderRecent(rows) {
+    const newest = rows.slice(-5).reverse();
+    $("recent").replaceChildren(
+      ...newest.map((row) =>
+        el(
+          "div",
+          { class: "row row--recent" },
+          el(
+            "div",
+            { class: "row__main" },
+            el("div", { class: "row__what" }, copyParts(row.what)),
+            el(
+              "div",
+              { class: "row__why" },
+              el("span", { class: `row__verdict tone-${row.tone}` }, String(row.verdict).split(", ")[0]),
+              String(row.verdict).split(", ").slice(1).map((part) => `, ${part}`).join(""),
+              row.reasons?.length ? `, ${row.reasons[0][1]}` : "",
+            ),
+          ),
+          el("div", { class: "row__when" }, when(row.at)),
+        ),
+      ),
+    );
+    $("recent-all").textContent = `All ${rows.length}`;
+    $("recent-block").hidden = rows.length === 0;
+  }
+
+  /** The rules in a few plain sentences; every key and check is under Rules. */
+  function renderSentences(status) {
+    const plain = { ...state.token, symbol: "" };
+    const lines = [];
+    if (status.limits) {
+      lines.push(`Up to ${money(status.limits.per_payment)} a payment, ${money(status.limits.new_payee, plain)} to someone new, and ${money(status.limits.daily, plain)} a day.`);
+    }
+    lines.push(
+      status.checker
+        ? `New payees are checked first. An account less than ${duration(status.checker.min_age_ms)} old waits for you.`
+        : "New payees are not checked first, since no check program is set.",
+    );
+    if ("buying" in status) {
+      const buying = status.buying;
+      const pools = Array.isArray(buying?.pools) ? buying.pools.length : 0;
+      lines.push(
+        buying
+          ? `It buys only tokens graded ${buying.min_grade} or better, confirmed on NEAR${pools ? `, in the ${pools} pool${pools === 1 ? "" : "s"} you approved` : ""}.`
+          : "Buying tokens is off.",
+      );
+    }
+    if (status.solana) lines.push("It can also pay on Solana, under the same rules.");
+    lines.push(`${status.delays ? `Looser rules wait ${duration(status.delays.loosen_ms)}. ` : ""}${status.agent ? "The agent's key can only ask." : "The agent's key was revoked."}`);
+    $("sentences").replaceChildren(...lines.map((line) => el("p", { class: "sentence" }, line)));
+    $("sentences-block").hidden = false;
   }
 
   function renderDecisions(rows) {
@@ -815,7 +936,13 @@
           );
         }),
     );
-    $("held-block").hidden = held.length + state.cleared.length === 0;
+    const none = held.length + state.cleared.length === 0;
+    $("held-note").textContent = none
+      ? "Nothing is waiting for you."
+      : "Your agent cannot approve these. You approve or reject each one from your own wallet. Above the per-payment limit, the guardian approves too.";
+    $("held-block").hidden = false;
+    renderPeek(held, status);
+    setCount("count-waiting", held.length);
   }
 
   /* --------------------------------- wallet --------------------------------- */
@@ -1005,11 +1132,12 @@
   const formValue = (key, start = "") => wallet.forms[key] ?? start;
 
   /** A labelled input whose value survives the page's refresh every 20 seconds. */
-  function formField(key, label, { start = "", mode, placeholder, help } = {}) {
+  function formField(key, label, { start = "", mode, placeholder, help, unit } = {}) {
     const node = el("input", { autocomplete: "off", autocapitalize: "off", spellcheck: "false", inputmode: mode, placeholder });
     node.value = formValue(key, start);
     node.addEventListener("input", () => (wallet.forms[key] = node.value.trim()));
-    const field = el("label", { class: "form-field" }, el("span", {}, label), node);
+    const input = unit ? el("span", { class: "form-field__box" }, node, el("span", { class: "form-field__unit" }, unit)) : node;
+    const field = el("label", { class: "form-field" }, el("span", { class: "form-field__label" }, label), input);
     // The help sits outside the label, so its link does not move the focus into the input.
     return help ? el("div", { class: "form-field-wrap" }, field, el("small", { class: "field-help" }, ...help)) : field;
   }
@@ -1391,7 +1519,8 @@
     ["check", "Checking that no key is left that could empty it"],
   ];
 
-  const create = { active: false, running: false, step: "", error: "", notice: "", record: null, onChain: false, done: null, settings: null };
+  /** `page` is the form's page: 1 the name, 2 the limits, 3 safety, 4 check and approve. */
+  const create = { active: false, page: 1, running: false, step: "", error: "", notice: "", record: null, onChain: false, done: null, settings: null };
   /**
    * A setup this young may still be waiting for the wallet's transaction to reach NEAR, so its key is
    * kept: without it the new account could never be set up. An older one with no account is dead.
@@ -1447,19 +1576,20 @@
     const owner = wallet.account;
     const name = formValue("createName", suggestedName()).toLowerCase();
     const vault = `${name}.${REGISTRAR}`;
-    if (!/^[a-z\d]+(?:[-_][a-z\d]+)*$/.test(name) || !ACCOUNT.test(vault)) return { error: "A vault name can use lowercase letters, numbers, - and _." };
+    // Each answer names the page of the form its field is on.
+    if (!/^[a-z\d]+(?:[-_][a-z\d]+)*$/.test(name) || !ACCOUNT.test(vault)) return { step: 1, error: "A vault name can use lowercase letters, numbers, - and _." };
     const perPayment = atomic(formValue("createPayment", "1"), 6);
     const daily = atomic(formValue("createDaily", "3"), 6);
     const newPayee = atomic(formValue("createNew", "0.25"), 6);
-    if (perPayment === null || daily === null || newPayee === null) return { error: "Each limit must be an amount in USDC." };
-    if (newPayee > perPayment || perPayment > daily) return { error: "Someone new cannot get more than one payment, and one payment cannot be more than a day's limit." };
+    if (perPayment === null || daily === null || newPayee === null) return { step: 2, error: "Each limit must be an amount in USDC." };
+    if (newPayee > perPayment || perPayment > daily) return { step: 2, error: "Someone new cannot get more than one payment, and one payment cannot be more than a day's limit." };
     const hours = Number(formValue("createHours", "24"));
-    if (!(hours >= 1)) return { error: "Riskier changes must wait at least 1 hour." };
+    if (!(hours >= 1)) return { step: 3, error: "Riskier changes must wait at least 1 hour." };
     const guardian = formValue("createGuardian").toLowerCase();
-    if (guardian && !ACCOUNT.test(guardian)) return { error: "The guardian must be a NEAR account, or empty." };
-    if (guardian === owner) return { error: "The guardian must be someone other than you." };
+    if (guardian && !ACCOUNT.test(guardian)) return { step: 3, error: "The guardian must be a NEAR account, or empty." };
+    if (guardian === owner) return { step: 3, error: "The guardian must be someone other than you." };
     const agent = formValue("createAgent");
-    if (agent && !/^ed25519:[1-9A-HJ-NP-Za-km-z]{43,44}$/.test(agent)) return { error: "The agent's key must be ed25519: and its letters and numbers, or empty." };
+    if (agent && !/^ed25519:[1-9A-HJ-NP-Za-km-z]{43,44}$/.test(agent)) return { step: 3, error: "The agent's key must be ed25519: and its letters and numbers, or empty." };
     return {
       vault,
       args: {
@@ -1572,7 +1702,7 @@
     if (await accountExists(setup).catch(() => false)) await sendSigned(setupSigner(record, setup), setup, [deleteAccount(vault)], 60_000).catch(() => {});
     await deviceDelete(SETUP_RECORD);
     create.record = null;
-    create.done = { vault, codeHash };
+    create.done = { vault, codeHash, agent: Boolean(args.agent) };
   }
 
   async function runSetup(work) {
@@ -1639,32 +1769,84 @@
   function createProgress() {
     const at = CREATE_STEPS.findIndex(([step]) => step === create.step);
     return el(
-      "ul",
-      { class: "steps" },
-      CREATE_STEPS.map(([, label], index) => el("li", { class: index < at ? "steps__done" : index === at ? "steps__now" : "steps__next" }, label)),
+      "ol",
+      { class: "progress" },
+      CREATE_STEPS.map(([, label], index) =>
+        el(
+          "li",
+          { class: index < at ? "progress__done" : index === at ? "progress__now" : "progress__next", "aria-current": index === at ? "step" : null },
+          el("span", { class: "progress__mark", "aria-hidden": "true" }),
+          el("span", {}, label),
+        ),
+      ),
     );
+  }
+
+  /** Goes to a page of the form; a page is only left forward once its answers are right. */
+  function goToPage(page) {
+    create.page = page;
+    create.error = "";
+    renderCreate();
+    scrollTo(0, 0);
+  }
+
+  function nextPage() {
+    const asked = createPlan({});
+    if (asked.error && asked.step <= create.page) {
+      create.error = asked.error;
+      renderCreate();
+      return;
+    }
+    goToPage(create.page + 1);
   }
 
   function renderCreate() {
     const form = $("create-form");
     if (!create.active || !form) return;
     if (form.contains(document.activeElement) && document.activeElement.tagName === "INPUT") return;
-    const box = { replaceChildren: (...parts) => form.replaceChildren(...parts.filter(Boolean)) };
-    const error = create.error ? el("p", { class: "note tone-refused" }, create.error) : null;
+    const show = (step, title, lede, ...parts) => {
+      $("create-step").textContent = step;
+      $("create-step").hidden = !step;
+      $("create-bar").hidden = !step;
+      [...$("create-bar").children].forEach((part, index) => part.classList.toggle("on", index < create.page));
+      $("create-title").replaceChildren(...[title].flat());
+      $("create-lede").textContent = lede;
+      $("create-lede").hidden = !lede;
+      $("create-lead").replaceChildren();
+      $("create-lead").hidden = true;
+      form.replaceChildren(...parts.flat().filter(Boolean));
+    };
+    // The page's one main action, under its title rather than beside it.
+    const lead = (...parts) => {
+      $("create-lead").replaceChildren(...parts.filter(Boolean));
+      $("create-lead").hidden = false;
+    };
+    const error = create.error ? el("p", { class: "note tone-refused", role: "alert" }, create.error) : null;
+    const buttons = (...parts) => el("div", { class: "create__nav" }, ...parts);
     if (create.done) {
-      const link = el("a", { class: "button-primary", href: `?vault=${create.done.vault}` }, "Open your vault");
-      $("create-title").replaceChildren(el("span", { class: "dim" }, "Your vault is locked. "), "You own it.");
-      $("create-lede").textContent = "No key can replace its code or empty it. The key that set it up has been deleted, and only your wallet can change the rules.";
-      $("create-terms").hidden = true;
-      box.replaceChildren(
-        el("dl", { class: "rules" }, el("dt", {}, "Your vault"), el("dd", {}, mono(create.done.vault)), el("dt", {}, "Code on NEAR"), el("dd", {}, mono(create.done.codeHash))),
-        el("p", { class: "note" }, "To use it, send test USDC to your vault's account from your wallet."),
-        link,
+      const { vault, codeHash, agent } = create.done;
+      show(
+        "",
+        [el("span", { class: "dim" }, "Your vault is locked. "), "You own it."],
+        "No key can replace its code or empty it. The key that set it up has been deleted, and only your wallet can change the rules.",
+        el(
+          "dl",
+          { class: "rules" },
+          el("dt", {}, "Your vault"),
+          el("dd", {}, mono(vault)),
+          el("dt", {}, "Code on NEAR"),
+          el("dd", {}, mono(codeHash)),
+          el("dt", {}, "Keys on it"),
+          el("dd", {}, "None that can redeploy or empty it"),
+        ),
+        el("h2", { class: "create__h2" }, "Before your agent can pay"),
+        el("ol", { class: "create__todo" }, el("li", {}, "Send test USDC to ", mono(vault), " from your wallet."), agent ? null : el("li", {}, "Add your agent's key in the vault's rules.")),
       );
+      lead(el("a", { class: "button-primary", href: `?vault=${vault}` }, "Open your vault"));
       return;
     }
     if (create.running) {
-      box.replaceChildren(createProgress(), el("p", { class: "note" }, create.step === "wallet" ? "Look for your wallet asking you to approve." : "This takes under a minute. Keep this page open."));
+      show("", "Setting up your vault", create.step === "wallet" ? "Look for your wallet asking you to approve." : "Under a minute. Keep this page open.", createProgress());
       return;
     }
     if (create.record) {
@@ -1675,18 +1857,22 @@
             await refundSetup(create.record);
             create.notice = "Your NEAR went back to your wallet. No vault was made.";
           });
-        box.replaceChildren(
-          el("p", { class: "note" }, `Your wallet already paid for ${create.record.vault}, but its setup did not finish.`),
+        show(
+          "",
+          "Finish setting up your vault",
+          `Your wallet already paid for ${create.record.vault}, but its setup did not finish.`,
           error,
-          walletButton("Finish setting it up", again, "primary"),
+          buttons(walletButton("Finish setting it up", again, "primary")),
           el("p", { class: "note" }, "Or stop here: ", walletButton("Send my NEAR back", back)),
         );
         return;
       }
-      box.replaceChildren(
-        el("p", { class: "note" }, "Your wallet's NEAR has not arrived. If your wallet did approve it, it can take a moment."),
+      show(
+        "",
+        "Finish setting up your vault",
+        "Your wallet's NEAR has not arrived. If your wallet did approve it, it can take a moment.",
         error,
-        walletButton("Check again", again, "primary"),
+        buttons(walletButton("Check again", again, "primary")),
         el(
           "p",
           { class: "note" },
@@ -1701,39 +1887,148 @@
       return;
     }
     if (!wallet.account) {
-      box.replaceChildren(error, walletButton("Connect your wallet", () => connectWallet(), "primary"), el("p", { class: "note" }, "Your wallet becomes the vault's owner. Your key stays in your wallet."));
+      const steps = [
+        "Name your vault.",
+        "Choose how much your agent can pay.",
+        "Choose how long riskier changes wait, and add a guardian if you have one.",
+        "Check it, then approve it once from your wallet.",
+      ];
+      show(
+        "",
+        "Create a vault",
+        "It holds your agent's money and decides every payment the agent asks for. Once it is set up, no key can replace its code or empty it.",
+        el(
+          "section",
+          { class: "panel how", "aria-label": "The four steps" },
+          el("h2", {}, "Four steps"),
+          el("ol", { class: "how__list" }, ...steps.map((step, index) => el("li", {}, el("span", { class: "how__n", "aria-hidden": "true" }, String(index + 1)), el("p", {}, step)))),
+        ),
+      );
+      lead(
+        create.notice ? el("p", { class: "note" }, create.notice) : null,
+        error,
+        buttons(walletButton("Connect your wallet", () => connectWallet(), "primary")),
+        el("p", { class: "note" }, "Your wallet becomes the vault's owner. Your key stays in your wallet. It runs on NEAR testnet, with test money."),
+      );
       return;
     }
-    const fullName = el("span", { class: "sub" }, `It will be ${formValue("createName", suggestedName())}.${REGISTRAR}`);
-    const nameField = formField("createName", "Vault name", { start: suggestedName() });
-    nameField.querySelector("input").addEventListener("input", () => (fullName.textContent = `It will be ${formValue("createName", suggestedName())}.${REGISTRAR}`));
-    box.replaceChildren(
-      create.notice ? el("p", { class: "note" }, create.notice) : null,
-      el("p", { class: "note" }, "Owner: ", mono(wallet.account), " ", walletButton("Disconnect", disconnectWallet)),
-      el("div", { class: "form-row" }, el("div", {}, nameField, fullName)),
+    const next = () => walletButton("Next", nextPage, "primary");
+    const back = (page) => walletButton("Back", () => goToPage(page));
+    const name = () => formValue("createName", suggestedName());
+    if (create.page === 1) {
+      const full = el("p", { class: "note" });
+      const say = () => (full.textContent = `It will be ${name()}.${REGISTRAR}. Lowercase letters, numbers, - and _.`);
+      say();
+      const field = formField("createName", "Vault name", { start: suggestedName() });
+      field.querySelector("input").addEventListener("input", say);
+      show(
+        "Step 1 of 4",
+        "Name your vault",
+        "It becomes the vault's own account on NEAR, the address your agent's money sits at.",
+        create.notice ? el("p", { class: "note" }, create.notice) : null,
+        el("div", { class: "create__field" }, field, full),
+        el(
+          "div",
+          { class: "create__owner" },
+          el("p", {}, "The owner is your wallet, ", mono(wallet.account), "."),
+          el("p", { class: "note" }, "Only the owner can approve held payments or change the rules."),
+          walletButton("Use another wallet", disconnectWallet, "quiet"),
+        ),
+        error,
+        buttons(next(), el("a", { class: "button-secondary", href: "./" }, "Cancel")),
+      );
+      return;
+    }
+    if (create.page === 2) {
+      const sentence = el("p", { class: "create__sentence" });
+      const say = () =>
+        (sentence.textContent = `Your agent can pay up to ${formValue("createPayment", "1")} USDC at a time, ${formValue("createNew", "0.25")} to someone it hasn't paid before, and ${formValue("createDaily", "3")} in a day.`);
+      say();
+      const fields = [
+        formField("createPayment", "Most for one payment", { start: "1", mode: "decimal", unit: "USDC" }),
+        formField("createNew", "Most for someone new", { start: "0.25", mode: "decimal", unit: "USDC" }),
+        formField("createDaily", "Most in one day", { start: "3", mode: "decimal", unit: "USDC" }),
+      ];
+      for (const field of fields) field.querySelector("input").addEventListener("input", say);
+      show(
+        "Step 2 of 4",
+        "How much can your agent pay?",
+        "Anything above these limits waits for you. You can change them later from your wallet.",
+        el("div", { class: "form-row" }, ...fields),
+        sentence,
+        // The rule, until a mistake against it says the same in its place.
+        error ? null : el("p", { class: "note" }, "Someone new can't get more than one payment, and one payment can't be more than a day's limit."),
+        error,
+        buttons(next(), back(1)),
+      );
+      return;
+    }
+    if (create.page === 3) {
+      const ask = (question, aside, help, field) =>
+        el(
+          "div",
+          { class: "ask" },
+          el("div", {}, el("p", { class: "ask__q" }, question, aside ? el("span", { class: "tone-quiet" }, ` ${aside}`) : null), el("p", { class: "note" }, help)),
+          field,
+        );
+      show(
+        "Step 3 of 4",
+        "Safety",
+        "You can add a guardian and your agent's key after the vault is made.",
+        el(
+          "div",
+          { class: "asks" },
+          ask(
+            "Riskier changes wait",
+            "",
+            "A change that loosens your rules waits this long, so one you didn't make can be cancelled in time.",
+            formField("createHours", "Hours", { start: "24", mode: "decimal", unit: "hours" }),
+          ),
+          ask(
+            "A guardian",
+            "if you have one",
+            "Someone you trust who can freeze the vault, cancel a change or reject a payment. They approve a large payment only together with you.",
+            formField("createGuardian", "Guardian account", { placeholder: "friend.testnet" }),
+          ),
+          ask(
+            "Your agent's key",
+            "or add it later",
+            "Your agent signs its requests with this key. It can only ask the vault to pay.",
+            formField("createAgent", "Agent's public key", { placeholder: "ed25519:…", help: agentKeyHint() }),
+          ),
+        ),
+        error,
+        buttons(next(), back(2)),
+      );
+      return;
+    }
+    const hours = formValue("createHours", "24");
+    const guardian = formValue("createGuardian");
+    const agent = formValue("createAgent");
+    const line = (term, value, page) =>
+      el("div", { class: "sum" }, el("span", { class: "sum__term" }, term), el("span", { class: "sum__value" }, value), page ? walletButton("Change", () => goToPage(page), "quiet") : el("span"));
+    show(
+      "Step 4 of 4",
+      "Check your vault",
+      "",
       el(
         "div",
-        { class: "form-row" },
-        formField("createPayment", "Most for one payment, in USDC", { start: "1", mode: "decimal" }),
-        formField("createDaily", "Most in one day, in USDC", { start: "3", mode: "decimal" }),
-        formField("createNew", "Most for someone new, in USDC", { start: "0.25", mode: "decimal" }),
+        { class: "sums" },
+        line("Name", mono(`${name()}.${REGISTRAR}`), 1),
+        line("Owner", mono(wallet.account)),
+        line("Limits", `${formValue("createPayment", "1")} USDC a payment, ${formValue("createNew", "0.25")} to someone new, ${formValue("createDaily", "3")} a day`, 2),
+        line("Riskier changes", `Wait ${hours} hour${hours === "1" ? "" : "s"}`, 3),
+        line("Guardian", guardian ? mono(guardian) : el("span", { class: "tone-quiet" }, "None yet"), 3),
+        line("Agent's key", agent ? mono(shortKey(agent)) : el("span", { class: "tone-quiet" }, "Add it later"), 3),
       ),
       el(
         "div",
-        { class: "form-row" },
-        formField("createHours", "Riskier changes wait, in hours", { start: "24", mode: "decimal" }),
-        formField("createGuardian", "Guardian account, if you have one"),
-        formField("createAgent", "Your agent's public key, or add it later", { placeholder: "ed25519:…", help: agentKeyHint() }),
+        { class: "create__fine" },
+        el("p", {}, `Your wallet will ask you to approve one payment of ${CREATE_DEPOSIT_NEAR} test NEAR to a long address of letters and numbers.`),
+        el("p", { class: "note" }, "That address is this page's one-time setup account. It makes your vault and closes itself, and the NEAR stays in the vault to pay for storing its code."),
       ),
       error,
-      walletButton("Create the vault", startCreate, "primary"),
-      el(
-        "p",
-        { class: "note create-fine" },
-        `Your wallet asks you to approve one thing: ${CREATE_DEPOSIT_NEAR} test NEAR to a long address of letters and numbers.`,
-        el("br"),
-        "That is this page's one-time setup account. It makes your vault and closes itself, and the NEAR stays in the vault to pay for storing its code.",
-      ),
+      buttons(walletButton("Create the vault", startCreate, "primary"), back(3)),
     );
   }
 
@@ -1834,6 +2129,7 @@
     const box = $("mine");
     const action = $("start-action");
     if (!box || !action || !mine.active) return;
+    $("start-hint").hidden = Boolean(wallet.account);
     if (!wallet.account) {
       mine.account = "";
       box.hidden = true;
@@ -1861,25 +2157,32 @@
     action.replaceChildren(el("a", { class: "button-primary", href: "?create=1" }, "Create a vault"));
   }
 
+  /** The top bar on a vault's page: connect the owner's wallet, or who is connected. */
+  function renderBar() {
+    const bar = $("bar-wallet");
+    if (!bar) return;
+    // Only on a vault that was read and can be vouched for.
+    if (!state.vault || !state.status || state.genuine === false) return void bar.replaceChildren();
+    if (!wallet.account) {
+      bar.replaceChildren(walletButton("Connect the owner's wallet", () => connectWallet()));
+      return;
+    }
+    const who = role();
+    bar.replaceChildren(el("span", { class: "bar__who" }, account(wallet.account), who ? ` (${who})` : ""), walletButton("Disconnect", disconnectWallet));
+  }
+
   function renderWallet() {
     renderMine();
     renderChanges();
     renderCreate();
+    renderBar();
     const box = $("wallet");
     if (!box) return;
     if (box.contains(document.activeElement) && document.activeElement.tagName === "INPUT") return;
     const parts = [];
-    if (!wallet.account) {
-      parts.push(
-        walletButton("Connect the owner's wallet", () => connectWallet(), "primary"),
-        el("span", { class: "tone-quiet" }, " to approve, reject, freeze or change the rules here. Your key stays in your wallet."),
-      );
-    } else {
+    if (wallet.account) {
       const who = role();
       parts.push(
-        el("span", {}, "Connected: ", account(wallet.account), who ? ` (the vault's ${who})` : ""),
-        " ",
-        walletButton("Disconnect", disconnectWallet),
         who ? null : sub("This account is not this vault's owner or guardian, so the vault would refuse its approval."),
         ...freezeControls(who),
         ...solanaControls(who),
@@ -1887,8 +2190,10 @@
     }
     parts.push(...fingerprintControls(role()));
     if (wallet.message && wallet.messagePlace === "wallet") parts.push(sub(wallet.message));
-    box.replaceChildren(...parts.filter((part) => part !== null));
-    if (state.status) $("owner-block").hidden = state.genuine === false;
+    const shown = parts.filter((part) => part !== null);
+    box.replaceChildren(...shown);
+    // Nothing to show until a wallet is connected, a fingerprint is set up, or the wallet said something.
+    if (state.status) $("owner-block").hidden = state.genuine === false || shown.length === 0;
   }
 
   /* ----------------------------- the fingerprint ----------------------------- */
@@ -2136,7 +2441,7 @@
     if (pending) {
       const ready = Date.now() >= Number(pending[1].ready_at_ms);
       if (!ready) return [sub(`The fingerprint can be finished from ${when(Number(pending[1].ready_at_ms))}. The owner or the guardian can still cancel it.`)];
-      if (who !== "owner") return [sub("The fingerprint has waited long enough; the owner can finish adding it.")];
+      if (who !== "owner") return [sub("The fingerprint has waited long enough. The owner can finish adding it.")];
       return [el("div", { class: "actions" }, walletButton("Finish adding the fingerprint", () => sign("execute", { id: pending[0] }, "finish adding the fingerprint", { deposit: "0" }), "primary"))];
     }
     if (status.passkey) {
@@ -2212,14 +2517,18 @@
         el(
           "tr",
           {},
-          el("td", {}, mono(service)),
+          el("td", {}, el("span", { class: "mono url" }, service)),
           el("td", {}, account(terms.payee)),
-          el("td", {}, money(terms.price)),
-          el("td", {}, when(Number(terms.since_ms)), sub(terms.by_owner ? "by the owner" : "by the first payment")),
+          el("td", { class: "num" }, money(terms.price)),
+          el("td", { class: "when" }, when(Number(terms.since_ms)), sub(terms.by_owner ? "by the owner" : "by the first payment")),
         ),
       ),
     );
-    $("terms-block").hidden = services.length === 0;
+    $("terms-note").textContent = services.length
+      ? "The first payment to a service locks who it pays and the price a call. A higher price or another payee waits for you."
+      : "No service has locked its terms yet. The first payment to a service locks who it pays and the price a call.";
+    $("terms-block").hidden = false;
+    return services.length;
   }
 
   function renderRules(status, keys, pending, registry) {
@@ -2228,7 +2537,7 @@
     add(
       "State",
       status.frozen
-        ? el("span", { class: "tone-refused" }, "Frozen: it pays nothing until the owner unfreezes it, which waits.")
+        ? el("span", { class: "tone-refused" }, "Frozen. It pays nothing until the owner unfreezes it, and unfreezing waits.")
         : el("span", { class: "tone-paid" }, "Open"),
     );
     const agentKey = keys.find((key) => key.public_key === status.agent);
@@ -2325,7 +2634,7 @@
         ? pending.map(([id, change]) => el("span", { class: "sub" }, `#${id}: ${changeName(change.change)}, proposed by ${change.proposed_by}, can run from ${when(Number(change.ready_at_ms))}`))
         : "None",
     );
-    $("rules").replaceChildren(...rows);
+    $("rules-list").replaceChildren(...rows);
     $("rules-block").hidden = false;
   }
 
@@ -2373,6 +2682,90 @@
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
+  /* ---------------------------- sidebar and views ---------------------------- */
+
+  /** A vault's parts. Each is a view of the same page, picked by the address's #part. */
+  const VIEWS = [
+    ["overview", "Overview", ""],
+    ["waiting", "Waiting for you", "count-waiting"],
+    ["history", "History", "count-history"],
+    ["rules", "Rules", ""],
+    ["services", "Services", "count-services"],
+  ];
+
+  function viewNow() {
+    const asked = location.hash.slice(1);
+    return VIEWS.some(([id]) => id === asked) ? asked : "overview";
+  }
+
+  function applyView() {
+    const now = viewNow();
+    $("page").dataset.view = now;
+    for (const link of document.querySelectorAll("[data-view-link]")) {
+      if (link.dataset.viewLink === now) link.setAttribute("aria-current", "page");
+      else link.removeAttribute("aria-current");
+    }
+  }
+
+  function setCount(id, count) {
+    const node = $(id);
+    if (node) node.textContent = count ? String(count) : "";
+  }
+
+  const navLink = (href, label, { count = "", view } = {}) =>
+    el(
+      "a",
+      { class: "nav", href, "data-view-link": view },
+      el("span", {}, label),
+      count ? el("span", { class: "nav__count", id: count }) : null,
+    );
+
+  /** The sidebar of a vault: which vault, its state and its parts, and who owns it. */
+  function sideForVault(vault) {
+    const input = el("input", { autocomplete: "off", autocapitalize: "off", spellcheck: "false", placeholder: "yourname-vault.testnet", "aria-label": "Open another vault by its name" });
+    const error = el("p", { class: "note tone-refused", hidden: true }, "That is not a NEAR account name.");
+    const form = el("form", { class: "switch__open" }, input, el("button", { type: "submit" }, "Open"));
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const name = input.value.trim().toLowerCase();
+      if (ACCOUNT.test(name)) location.search = `?vault=${name}`;
+      else error.hidden = false;
+    });
+    const switcher = el(
+      "details",
+      { class: "switch" },
+      el("summary", { class: "switch__now", title: "Open another vault" }, el("span", { class: "switch__name" }, vault), el("span", { class: "switch__state", id: "side-state" }, "Reading…")),
+      el("div", { class: "switch__panel" }, form, error, el("a", { class: "link", href: "./" }, "Your vaults")),
+    );
+    $("side-body").replaceChildren(
+      switcher,
+      el("nav", { class: "side__nav", "aria-label": "This vault" }, ...VIEWS.map(([id, label, count]) => navLink(`#${id}`, label, { count, view: id }))),
+      el("nav", { class: "side__nav side__more", "aria-label": "Vaults" }, navLink("./", "Your vaults"), navLink("?create=1", "Create a vault")),
+      el(
+        "div",
+        { class: "side__meta" },
+        el("div", { class: "side__more", id: "side-owner-wrap", hidden: true }, el("p", {}, "Owner"), el("p", { class: "side__value", id: "side-owner" })),
+        el("div", { class: "side__more", id: "side-guardian-wrap", hidden: true }, el("p", {}, "Guardian"), el("p", { class: "side__value", id: "side-guardian" })),
+        el("p", { id: "updated" }),
+      ),
+    );
+    applyView();
+  }
+
+  /** What the sidebar says about the vault, after each read. */
+  function renderSideFacts(status, history, services) {
+    const [words, tone] = stateWords(status, state.frozenAt);
+    const mark = $("side-state");
+    mark.textContent = words;
+    mark.className = `switch__state tone-${tone}`;
+    $("side-owner").textContent = String(status.owner ?? "");
+    $("side-owner-wrap").hidden = !status.owner;
+    $("side-guardian").textContent = String(status.guardian ?? "");
+    $("side-guardian-wrap").hidden = !status.guardian;
+    setCount("count-history", history);
+    setCount("count-services", services);
+  }
+
   /* --------------------------------- loading --------------------------------- */
 
   async function refresh(run) {
@@ -2406,17 +2799,23 @@
         state.knownPayees = new Set(payees.filter((_, index) => answers[index]));
       }
       const { rows, totals } = decisions();
-      renderSummary(totals, held);
       state.held = held;
+      renderSummary(totals, held);
       renderHeld(held, status);
       renderWallet();
       renderDecisions(rows);
-      renderTerms(services);
+      renderRecent(rows);
+      const serviceCount = renderTerms(services);
       renderRules(status, keys, pending, registry);
+      renderSentences(status);
+      renderSideFacts(status, rows.length, serviceCount);
       $("updated").textContent = `Read from NEAR at ${clock(Date.now())}. It reads again every ${REFRESH_MS / 1000} seconds.`;
+      $("updated").className = "side__more";
     } catch (error) {
       if (run !== state.run) return;
       if (!state.status) {
+        $("summary").hidden = false;
+        $("side-state").textContent = "Could not be read";
         const text = String(error.message);
         const why = /CodeDoesNotExist/.test(text)
           ? "it has no contract"
@@ -2428,6 +2827,7 @@
         $("summary").textContent = `${vault} could not be read as a Svalin Guard vault: ${why}. Check the name and the network.`;
       } else {
         $("updated").textContent = `The last read failed (${error.message}); it tries again in ${REFRESH_MS / 1000} seconds.`;
+        $("updated").className = "";
       }
     }
   }
@@ -2453,12 +2853,21 @@
         if (run === state.run) state.device = record ?? null;
       })
       .catch(() => {});
+    state.frozenAt = 0;
     document.title = `${vault}: Svalin Guard`;
+    sideForVault(vault);
     $("network").textContent = `A Svalin Guard vault on ${state.net.label}`;
     $("title").textContent = vault;
+    const record = Object.hasOwn(RECORDS, vault) ? RECORDS[vault] : null;
+    $("record").replaceChildren(
+      ...(record ? [record.text, el("a", { class: "link", href: record.link, target: "_blank", rel: "noreferrer" }, "What the exam did")] : []),
+    );
+    $("record").hidden = !record;
+    $("state").hidden = true;
+    $("summary").hidden = false;
     $("summary").textContent = "Reading the vault from NEAR…";
-    $("updated").textContent = "";
-    for (const id of ["numbers", "owner-block", "change-block", "held-block", "decisions-block", "terms-block", "rules-block"]) $(id).hidden = true;
+    for (const id of ["lead", "numbers", "owner-block", "peek-block", "recent-block", "sentences-block", "change-block", "held-block", "decisions-block", "terms-block", "rules-block"]) $(id).hidden = true;
+    renderBar();
     clearInterval(state.timer);
     refresh(run);
     state.timer = setInterval(() => refresh(run), REFRESH_MS);
@@ -2466,9 +2875,10 @@
 
   /** The page without a vault: the start, or the form that creates one. */
   function showWithoutVault(block) {
-    $("pick").hidden = true;
     $("vault-intro").hidden = true;
     $(block).hidden = false;
+    // Only a vault's own page has a sidebar; these pages are one column.
+    document.querySelector(".shell").classList.add("shell--plain");
   }
 
   async function showCreate() {
@@ -2522,6 +2932,11 @@
     else if (params.has("create")) showCreate();
     else showStart();
     $("csv").addEventListener("click", downloadCsv);
+    addEventListener("hashchange", () => {
+      if (!state.vault) return;
+      applyView();
+      scrollTo(0, 0);
+    });
     renderWallet();
     let connectedBefore = false;
     try {
