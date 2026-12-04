@@ -25,7 +25,8 @@
   --side: 26 18% 86%;
   --field: 27 26% 93%;
   --radius: 4px;
-  --side-width: 264px;
+  --side-width: 16.5rem;
+  --column: 57.5rem;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -569,9 +570,11 @@ dl.rules dd {
   dl.rules dd {
     padding-top: 2px;
   }
+}
 
-
-  /* Each table row becomes a short stack, so nothing scrolls sideways on a phone. */
+/* Each table row becomes a short stack where the columns do not fit: on a phone, and in a window
+   where the sidebar takes part of the width. */
+@media (max-width: 1120px) {
   .table-wrap thead {
     position: absolute;
     width: 1px;
@@ -1002,7 +1005,7 @@ h1 .dim {
   gap: 12px;
   align-items: center;
   justify-content: space-between;
-  min-height: 2.75rem;
+  min-height: 2.5rem;
   padding: 0 12px;
   border-radius: var(--radius);
   color: hsl(var(--muted-foreground));
@@ -1227,13 +1230,13 @@ details.switch[open] summary {
 .bar {
   display: flex;
   width: 100%;
-  max-width: 920px;
+  max-width: var(--column);
   margin: 0 auto;
-  gap: 16px;
+  gap: 8px;
   align-items: center;
   justify-content: flex-end;
   min-height: 4.25rem;
-  padding: 18px clamp(16px, 4vw, 56px) 0;
+  padding: 14px clamp(16px, 4vw, 56px) 0;
 }
 
 .bar__wallet {
@@ -1244,9 +1247,125 @@ details.switch[open] summary {
   justify-content: flex-end;
 }
 
-.bar__who {
-  color: hsl(var(--muted-foreground));
+/* The connected wallet: one small button, like the vault's on the left. It opens to say whose wallet
+   it is and to disconnect. */
+.who {
+  position: relative;
+  margin: 0;
   font-size: 0.9375rem;
+}
+
+.who__now {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  max-width: min(24rem, 100%);
+  min-height: 2.5rem;
+  padding: 0 0.875rem;
+  border: 1px solid hsl(var(--border));
+  border-radius: var(--radius);
+  color: hsl(var(--foreground));
+  font-size: inherit;
+  list-style: none;
+}
+
+.who__now:hover,
+.who[open] .who__now {
+  background: hsl(var(--surface-2));
+}
+
+.who__now::-webkit-details-marker {
+  display: none;
+}
+
+.who__now::after {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin: 0 1px 4px 2px;
+  border-right: 1.5px solid hsl(var(--muted-foreground));
+  border-bottom: 1.5px solid hsl(var(--muted-foreground));
+  transform: rotate(45deg);
+  content: "";
+}
+
+.who[open] .who__now::after {
+  margin-bottom: -4px;
+  transform: rotate(-135deg);
+}
+
+details.who[open] summary {
+  margin-bottom: 0;
+}
+
+.who__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.who__panel {
+  position: absolute;
+  z-index: 2;
+  top: calc(100% + 6px);
+  right: 0;
+  display: grid;
+  gap: 12px;
+  width: max-content;
+  min-width: 100%;
+  max-width: 18rem;
+  padding: 14px;
+  border: 1px solid hsl(var(--border));
+  border-radius: var(--radius);
+  background: hsl(var(--side));
+}
+
+.who__panel p {
+  margin: 0;
+  color: hsl(var(--muted-foreground));
+}
+
+/* What the wallet says, over the bottom of the page: an approval can fail on any part of it. It sits
+   above the wallet's own window, which covers the page and cannot tell when its pop-up was blocked. */
+.said {
+  position: fixed;
+  z-index: 100000001;
+  right: max(16px, env(safe-area-inset-right, 0px));
+  bottom: max(16px, env(safe-area-inset-bottom, 0px));
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  width: min(26rem, calc(100vw - 32px));
+  padding: 14px 8px 14px 18px;
+  border: 1px solid hsl(var(--border-strong));
+  border-radius: var(--radius);
+  background: hsl(var(--side));
+  overflow-wrap: anywhere;
+}
+
+.said p {
+  flex: 1;
+  margin: 0;
+}
+
+.said button {
+  display: inline-flex;
+  flex: none;
+  margin: -6px 0;
+  padding: 12px;
+  border: 0;
+  background: transparent;
+  color: hsl(var(--muted-foreground));
+  cursor: pointer;
+}
+
+.said button:hover {
+  color: hsl(var(--foreground));
+}
+
+.said svg {
+  width: 16px;
+  height: 16px;
 }
 
 .page {
@@ -1255,14 +1374,14 @@ details.switch[open] summary {
   align-content: start;
   gap: 48px;
   width: 100%;
-  max-width: 920px;
+  max-width: var(--column);
   margin: 0 auto;
   padding: 24px clamp(16px, 4vw, 56px) 96px;
 }
 
 .foot {
   width: 100%;
-  max-width: 920px;
+  max-width: var(--column);
   margin: 0 auto;
   padding: 24px clamp(16px, 4vw, 56px) 40px;
 }
@@ -1955,6 +2074,11 @@ button.quiet {
     padding-top: 0;
   }
 
+  .who__panel {
+    right: auto;
+    left: 0;
+  }
+
   .page {
     gap: 40px;
     padding-top: 12px;
@@ -2010,7 +2134,9 @@ button.quiet {
     gap: 12px;
     align-items: center;
   }
+}
 
+@media (max-width: 1120px) {
   /* Every decision: when and who on one line, then what, the vault's answer and the transaction. */
   #decisions-block .table-wrap tr {
     display: grid;
