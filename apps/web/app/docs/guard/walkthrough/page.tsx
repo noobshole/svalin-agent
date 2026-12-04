@@ -12,12 +12,24 @@ export const metadata: Metadata = {
 const VAULT_PAGE = "https://svalin-guard.noobshole.workers.dev";
 const AGENT_MJS = "https://github.com/noobshole/svalin-agent/blob/main/guard/examples/demo-agent/agent.mjs";
 
-/** A picture of the vault page, with what to look for in it. */
-function Shot({ name, width, height, alt, children }: { name: string; width: number; height: number; alt: string; children: ReactNode }) {
+/** Width and height of each picture of the vault page, on a wide screen and on a phone. */
+const SHOTS = {
+  "first-page": { wide: [1600, 775], phone: [780, 1040] },
+  limits: { wide: [1600, 613], phone: [780, 1500] },
+  check: { wide: [1600, 988], phone: [780, 2200] },
+  waiting: { wide: [1600, 908], phone: [780, 1868] },
+} as const;
+
+/** A picture of the vault page. A phone gets the page as it looks on a phone, so its words can be read. */
+function Shot({ name, alt, children }: { name: keyof typeof SHOTS; alt: string; children?: ReactNode }) {
+  const { wide, phone } = SHOTS[name];
   return (
     <figure>
-      <img alt={alt} decoding="async" height={height} loading="lazy" src={`/docs/guard/${name}.webp`} width={width} />
-      <figcaption>{children}</figcaption>
+      <picture>
+        <source height={phone[1]} media="(max-width: 639.98px)" srcSet={`/docs/guard/${name}-phone.webp`} width={phone[0]} />
+        <img alt={alt} decoding="async" height={wide[1]} loading="lazy" src={`/docs/guard/${name}.webp`} width={wide[0]} />
+      </picture>
+      {children ? <figcaption>{children}</figcaption> : null}
     </figure>
   );
 }
@@ -43,7 +55,7 @@ export default function GuardWalkthroughPage() {
         ["key", "1. Make the agent’s key"],
         ["connect", "2. Connect your wallet"],
         ["rules", "3. Set the rules"],
-        ["approve", "4. Approve once"],
+        ["approve", "4. Make the vault"],
         ["fund", "5. Put money in"],
         ["agent", "6. Connect your agent"],
         ["watch", "7. Watch and decide"],
@@ -68,25 +80,25 @@ export default function GuardWalkthroughPage() {
 
       <h2 id="connect">2. Connect your wallet</h2>
       <p>
-        Open the <a href={VAULT_PAGE}>vault page</a> and connect your wallet. That wallet owns the vault. Choose <strong>Create a vault</strong>.
+        Open the <a href={VAULT_PAGE}>vault page</a>, connect your wallet and choose <strong>Create a vault</strong>. That wallet owns the vault, and connecting it
+        again later shows the vaults you own.
       </p>
-      <Shot alt="Open your vault. Or make a new one. The connected wallet, its vaults, a Create a vault button, and a box to open a vault by name" height={722} name="w2-your-vaults" width={1600}>
-        Connect the same wallet later to see your vaults again.
-      </Shot>
+      <Shot alt="The first page of the vault page, with a button to connect your wallet, a box to open a vault by its name, and how a vault works" name="first-page" />
 
       <h2 id="rules">3. Set the rules</h2>
-      <p>Name the vault, set three limits, and paste the agent’s public key. A guardian is optional.</p>
-      <Shot alt="The vault form: name, three limits, the wait for riskier changes, a guardian, and the agent’s public key" height={1460} name="w4-form" width={1600}>
-        Raising a limit, unfreezing or taking money out waits for the time you set here, and you can cancel it in that time.
-      </Shot>
-
-      <h2 id="approve">4. Approve once</h2>
+      <p>The page asks for a name first, then how much your agent may pay.</p>
+      <Shot alt="Step 2 of 4, with the most for one payment, for someone new and for one day" name="limits" />
       <p>
-        Choose <strong>Create the vault</strong> and approve 6 test NEAR in your wallet. The page builds the vault in under a minute.
+        The third step sets how long riskier changes wait, such as raising a limit or taking money out. You can cancel one while it waits. Paste the agent’s public
+        key here. A guardian is optional.
       </p>
-      <Shot alt="Your vault is locked. You own it. With the vault’s name, its code on NEAR and an Open your vault button" height={814} name="w6-done" width={1600}>
-        Done. No key can replace the vault’s code or empty it.
-      </Shot>
+
+      <h2 id="approve">4. Make the vault</h2>
+      <p>
+        Check what you chose, press <strong>Create the vault</strong> and approve 6 test NEAR in your wallet. The page builds the vault in under a minute. From then on no
+        key can replace its code or empty it.
+      </p>
+      <Shot alt="Step 4 of 4, with the vault’s name, owner, limits, wait, guardian and agent’s key, and the Create the vault button" name="check" />
 
       <h2 id="fund">5. Put money in</h2>
       <p>
@@ -107,15 +119,18 @@ export default function GuardWalkthroughPage() {
         the vault.
       </p>
       <p>
-        Any agent can make this call: one on Claude, GPT, Grok or Hermes, an agent framework, or a coding assistant such as Claude Code or Codex.{" "}
-        <a href={AGENT_MJS}>agent.mjs</a> shows the same call answering a seller’s 402 price, and paying on Solana.
+        Any agent can make this call, whatever model it runs on. <a href={AGENT_MJS}>agent.mjs</a> shows the same call answering a seller’s 402 price, and paying on
+        Solana.
       </p>
 
       <h2 id="watch">7. Watch and decide</h2>
-      <Shot alt="A vault page: what the agent asked for, what was paid and stopped, and what waits for the owner" height={1308} name="w7-vault" width={1600}>
-        Every request shows here: paid, held or refused, with the reason.
+      <p>
+        The vault’s page lists every request with the vault’s answer and the reason. Held payments wait under <strong>Waiting for you</strong>. Connect your wallet there to
+        approve or reject each one.
+      </p>
+      <Shot alt="A vault’s page open on the payments waiting for the owner" name="waiting">
+        The exam vault. Its agent met a seller that tried nine tricks.
       </Shot>
-      <p>Held payments wait for you. Connect your wallet on the vault’s page to approve or reject each one.</p>
     </DocPage>
   );
 }

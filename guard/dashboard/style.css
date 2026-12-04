@@ -22,7 +22,10 @@
   --gut: clamp(16px, 3.6vw, 96px);
   --gap: clamp(20px, 2.6vw, 64px);
   --page-max: 2560px;
-  --header: 4.5rem;
+  --side: 26 18% 86%;
+  --field: 27 26% 93%;
+  --radius: 4px;
+  --side-width: 264px;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -41,6 +44,8 @@
     --risk-low: 158 45% 62%;
     --risk-medium: 36 85% 65%;
     --risk-high: 18 100% 68%;
+    --side: 220 10% 10.5%;
+    --field: 220 9% 12%;
   }
 }
 
@@ -59,6 +64,8 @@
   --risk-low: 158 45% 62%;
   --risk-medium: 36 85% 65%;
   --risk-high: 18 100% 68%;
+  --side: 220 10% 10.5%;
+  --field: 220 9% 12%;
 }
 
 [hidden] {
@@ -130,6 +137,7 @@ h1 {
   line-height: 1.06;
   letter-spacing: -0.03em;
   overflow-wrap: anywhere;
+  text-wrap: balance;
 }
 
 h2 {
@@ -149,25 +157,6 @@ input {
   margin-inline: auto;
   padding-left: max(var(--gut), env(safe-area-inset-left, 0px));
   padding-right: max(var(--gut), env(safe-area-inset-right, 0px));
-}
-
-.sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
-}
-
-.top-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 24px;
-  align-items: center;
-  justify-content: space-between;
-  min-height: var(--header);
-  padding-block: 12px;
 }
 
 .brand {
@@ -192,15 +181,6 @@ input {
   color: hsl(var(--soft-ink));
 }
 
-.top-tools {
-  display: flex;
-  flex: 1 1 18rem;
-  gap: 16px;
-  align-items: center;
-  justify-content: flex-end;
-  min-width: 0;
-}
-
 .theme {
   display: inline-flex;
   flex: none;
@@ -215,13 +195,6 @@ input {
 .theme svg {
   width: 22px;
   height: 22px;
-}
-
-main.wrap {
-  display: grid;
-  gap: clamp(56px, 7vw, 112px);
-  padding-top: clamp(24px, 4vw, 56px);
-  padding-bottom: clamp(64px, 8vw, 112px);
 }
 
 .intro {
@@ -294,50 +267,6 @@ main.wrap {
   font-size: 0.9375rem;
 }
 
-.numbers {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--gap);
-}
-
-@media (min-width: 1024px) {
-  .numbers {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-
-  /* A vault that also pays on Solana has a fifth number. */
-  .numbers:has(.number:nth-child(5)) {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-  }
-
-  /* Five across leaves each number less room: a balance like 19.998 USDC stays on one line. */
-  .numbers:has(.number:nth-child(5)) .value {
-    font-size: clamp(1.5rem, 2.35vw, 2.875rem);
-  }
-}
-
-.number {
-  display: grid;
-  align-content: start;
-  gap: 6px;
-  padding-top: 14px;
-  border-top: 2px solid hsl(var(--foreground));
-}
-
-.number .value {
-  font-size: clamp(1.75rem, 3vw, 3.5rem);
-  font-weight: 300;
-  line-height: 1.1;
-  letter-spacing: -0.02em;
-  font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
-}
-
-.number .label {
-  color: hsl(var(--muted-foreground));
-  font-size: 1rem;
-}
-
 .block {
   display: grid;
   gap: 1rem;
@@ -363,7 +292,7 @@ table {
 
 th {
   padding: 8px 20px 8px 0;
-  border-bottom: 2px solid hsl(var(--foreground));
+  border-bottom: 1px solid hsl(var(--border-strong));
   font-weight: 500;
   text-align: left;
   vertical-align: baseline;
@@ -386,16 +315,29 @@ td.when {
   white-space: nowrap;
 }
 
-td.tx {
+td.tx,
+td.num {
   white-space: nowrap;
 }
 
+/* A web address stays whole, or breaks only at a hyphen; on a phone it may wrap anywhere. */
+.mono.url {
+  word-break: normal;
+  overflow-wrap: normal;
+}
+
+@media (max-width: 640px) {
+  .mono.url {
+    overflow-wrap: anywhere;
+  }
+}
+
 td.what {
-  min-width: 16rem;
+  min-width: 12rem;
 }
 
 td.verdict {
-  min-width: 14rem;
+  min-width: 12rem;
 }
 
 .mono {
@@ -458,8 +400,21 @@ td.verdict {
   font-variant-numeric: tabular-nums;
 }
 
+.held .head > span:first-child {
+  color: hsl(var(--muted-foreground));
+  font-weight: 400;
+}
+
 .held p {
   margin: 0;
+  font-size: 0.9375rem;
+}
+
+.held p:not([class]) {
+  color: hsl(var(--muted-foreground));
+}
+
+.held p.tone-held {
   font-size: 1rem;
 }
 
@@ -498,7 +453,7 @@ details[open] summary {
   min-height: 2.75rem;
   padding: 0 1rem;
   border: 1px solid hsl(var(--foreground));
-  border-radius: 0;
+  border-radius: var(--radius);
   background: transparent;
   color: inherit;
   cursor: pointer;
@@ -561,7 +516,7 @@ button:disabled {
 .command button {
   padding: 2px 10px;
   border: 1px solid hsl(var(--border-strong));
-  border-radius: 0;
+  border-radius: var(--radius);
   background: transparent;
   color: inherit;
   cursor: pointer;
@@ -582,7 +537,7 @@ dl.rules {
   display: grid;
   grid-template-columns: minmax(0, 15rem) minmax(0, 1fr);
   margin: 0;
-  border-top: 2px solid hsl(var(--foreground));
+  border-top: 1px solid hsl(var(--border-strong));
 }
 
 dl.rules dt,
@@ -615,9 +570,6 @@ dl.rules dd {
     padding-top: 2px;
   }
 
-  .top-tools {
-    flex-basis: 100%;
-  }
 
   /* Each table row becomes a short stack, so nothing scrolls sideways on a phone. */
   .table-wrap thead {
@@ -674,7 +626,7 @@ dl.rules dd {
   min-height: 2.75rem;
   border: 0;
   border-bottom: 2px solid hsl(var(--foreground));
-  border-radius: 0;
+  border-radius: var(--radius);
   outline: none;
   background: transparent;
   color: inherit;
@@ -713,13 +665,13 @@ h1 .dim {
   background: hsl(var(--primary-hover));
 }
 
-/* The start page's two ways in, side by side: connect a wallet, or open a vault by its name. */
+/* The start page: the wallet button, with what it does under it. */
 .start-row {
   display: flex;
-  flex-wrap: wrap;
-  gap: 14px 18px;
-  align-items: center;
-  margin-top: 8px;
+  flex-direction: column;
+  gap: 10px;
+  align-items: flex-start;
+  margin-top: 20px;
 }
 
 .open {
@@ -740,7 +692,7 @@ h1 .dim {
   min-height: 3.375rem;
   border: 0;
   border-bottom: 2px solid hsl(var(--foreground));
-  border-radius: 0;
+  border-radius: var(--radius);
   outline: none;
   background: transparent;
   color: inherit;
@@ -779,22 +731,6 @@ h1 .dim {
   margin-top: 16px;
 }
 
-.create > button {
-  justify-self: start;
-  min-height: 3.375rem;
-  padding: 0 1.625rem;
-  border: 0;
-  background: hsl(var(--primary));
-  color: hsl(var(--primary-foreground));
-  cursor: pointer;
-  font-size: 1.125rem;
-  font-weight: 500;
-}
-
-.create > button:hover {
-  background: hsl(var(--primary-hover));
-}
-
 .create .note button {
   min-height: 2rem;
   margin-left: 14px;
@@ -804,52 +740,6 @@ h1 .dim {
   color: inherit;
   cursor: pointer;
   font-size: 0.9375rem;
-}
-
-.steps {
-  display: grid;
-  gap: 10px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  font-size: 1.125rem;
-}
-
-.steps li {
-  padding-left: 1.5rem;
-  position: relative;
-}
-
-.steps li::before {
-  position: absolute;
-  top: 0.55em;
-  left: 0;
-  width: 0.625rem;
-  height: 0.625rem;
-  border-radius: 50%;
-  background: hsl(var(--border-strong));
-  content: "";
-}
-
-.steps__done {
-  color: hsl(var(--muted-foreground));
-}
-
-.steps__done::before {
-  background: hsl(var(--risk-low)) !important;
-}
-
-.steps__now::before {
-  background: hsl(var(--primary)) !important;
-}
-
-.steps__next {
-  color: hsl(var(--subtle-foreground));
-}
-
-/* With no vault picked, the header holds only the switch, on the same line as the name. */
-.top-tools:has(#pick[hidden]) {
-  flex: none;
 }
 
 /* Changing the rules, and the form that creates a vault. */
@@ -900,7 +790,7 @@ h1 .dim {
   align-content: start;
 }
 
-.form-field span {
+.form-field__label {
   color: hsl(var(--muted-foreground));
   font-size: 0.9375rem;
 }
@@ -911,7 +801,7 @@ h1 .dim {
   min-height: 2.75rem;
   border: 0;
   border-bottom: 2px solid hsl(var(--foreground));
-  border-radius: 0;
+  border-radius: var(--radius);
   outline: none;
   background: transparent;
   color: inherit;
@@ -974,7 +864,7 @@ h1 .dim {
   min-height: 2.25rem;
   padding: 0 0.875rem;
   border: 1px solid hsl(var(--foreground));
-  border-radius: 0;
+  border-radius: var(--radius);
   background: transparent;
   color: inherit;
   cursor: pointer;
@@ -1029,11 +919,6 @@ h1 .dim {
   margin-left: 14px;
 }
 
-/* The header's way back to the list of your vaults. */
-.pick-link {
-  font-size: 1rem;
-}
-
 /* Help under one field, such as where an agent's key comes from. */
 .form-field-wrap {
   display: grid;
@@ -1061,8 +946,1095 @@ h1 .dim {
   font-size: 0.875rem;
 }
 
-/* What the wallet will be asked, under the button that asks it. */
-.create-fine {
+/* ------------------------------------------------------------------------------------------------
+   The calm layout: a sidebar with the vault and its parts, and one column of content beside it. On
+   a phone the sidebar is a strip across the top. Pages without a vault have no sidebar, and the
+   name moves to the top bar.
+   ------------------------------------------------------------------------------------------------ */
+
+.shell {
+  display: flex;
+  flex-wrap: wrap;
+  min-height: 100vh;
+}
+
+.side {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex: 0 0 var(--side-width);
+  flex-direction: column;
+  gap: 22px;
+  align-self: flex-start;
+  min-width: 0;
+  max-width: 100%;
+  height: 100vh;
+  overflow-y: auto;
+  padding: 22px 16px;
+  border-right: 1px solid hsl(var(--border));
+  background: hsl(var(--side));
+}
+
+.side .brand {
+  padding: 0 12px;
+}
+
+.side__body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 22px;
+  min-height: 0;
+}
+
+.side__nav {
+  display: grid;
+  gap: 2px;
+}
+
+.side__nav + .side__nav {
+  padding-top: 16px;
+  border-top: 1px solid hsl(var(--border));
+}
+
+.nav {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 2.75rem;
+  padding: 0 12px;
+  border-radius: var(--radius);
+  color: hsl(var(--muted-foreground));
+  font-size: 1rem;
+  white-space: nowrap;
+}
+
+.nav:hover,
+.nav[aria-current="page"] {
+  background: hsl(var(--background));
+  color: hsl(var(--foreground));
+}
+
+.nav__count {
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.side__meta {
+  display: grid;
+  gap: 10px;
+  margin: auto 0 0;
+  padding: 0 12px;
+  color: hsl(var(--muted-foreground));
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+
+.side__meta p {
+  margin: 0;
+}
+
+.side__value {
+  color: hsl(var(--foreground));
+  overflow-wrap: anywhere;
+}
+
+/* Which vault, and its state; opening it offers another vault by name. */
+.switch {
+  margin: 0;
+  border: 1px solid hsl(var(--border));
+  border-radius: var(--radius);
+  background: hsl(var(--background));
+}
+
+.switch__now {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 8px;
+  align-items: center;
+  padding: 10px 12px;
+  color: hsl(var(--foreground));
+  cursor: pointer;
+  list-style: none;
+}
+
+.switch__now::-webkit-details-marker {
+  display: none;
+}
+
+.switch__now::after {
+  grid-row: 1 / span 2;
+  grid-column: 2;
+  width: 7px;
+  height: 7px;
+  margin: 0 3px 4px;
+  border-right: 1.5px solid hsl(var(--muted-foreground));
+  border-bottom: 1.5px solid hsl(var(--muted-foreground));
+  transform: rotate(45deg);
+  content: "";
+}
+
+.switch[open] .switch__now::after {
+  margin: 4px 3px 0;
+  transform: rotate(-135deg);
+}
+
+details.switch[open] summary {
+  margin-bottom: 0;
+}
+
+.switch__name {
   font-size: 0.9375rem;
-  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.switch__state {
+  font-size: 0.875rem;
+}
+
+.switch__panel {
+  display: grid;
+  gap: 10px;
+  padding: 4px 12px 12px;
+  font-size: 0.9375rem;
+}
+
+.switch__open {
+  display: flex;
+  gap: 8px;
+}
+
+.shell--plain .side {
+  display: none;
+}
+
+.bar__brand {
+  display: none;
+}
+
+.shell--plain .bar__brand {
+  display: inline-flex;
+  margin-right: auto;
+}
+
+/* A page without a sidebar uses the screen's width, top bar and footer included. */
+.shell--plain .bar,
+.shell--plain .page,
+.shell--plain .foot {
+  max-width: 76rem;
+}
+
+.shell--plain .page {
+  padding-top: clamp(24px, 6vh, 72px);
+}
+
+/* On a wide screen such a page splits in two: what the page is on the left, what to do or know on
+   the right. On a phone the halves stack. */
+.split {
+  row-gap: 40px;
+}
+
+.split__main,
+.split__side {
+  display: grid;
+  gap: 14px;
+  align-content: start;
+  min-width: 0;
+}
+
+@media (min-width: 960px) {
+  .split {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    column-gap: clamp(48px, 6vw, 112px);
+    align-items: start;
+  }
+
+  /* The question stays in view beside a long form. */
+  #create-block .split__main {
+    position: sticky;
+    top: 32px;
+  }
+
+  .split .ask {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .split .create .form-row {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  /* Beside the title, the first line of a list needs no rule above it. */
+  .split .ask:first-child {
+    padding-top: 0;
+    border-top: 0;
+  }
+
+  .split .sum {
+    grid-template-columns: 9.5rem minmax(0, 1fr) auto;
+  }
+
+  .split dl.rules {
+    grid-template-columns: minmax(0, 8rem) minmax(0, 1fr);
+  }
+}
+
+/* A field for a few digits is short; a name or a key gets more room, not the whole column. */
+.ask .form-field,
+.ask .form-field-wrap {
+  max-width: 28rem;
+}
+
+.ask .form-field:has(.form-field__box) {
+  max-width: 12rem;
+}
+
+/* A quiet box beside the main action, in the sidebar's colour. */
+.panel {
+  padding: clamp(22px, 2.6vw, 40px);
+  border: 1px solid hsl(var(--border));
+  border-radius: 6px;
+  background: hsl(var(--side));
+}
+
+/* How far along the steps of making a vault are. */
+.stepbar {
+  display: flex;
+  gap: 6px;
+  max-width: 12rem;
+  margin-top: -4px;
+}
+
+.stepbar span {
+  flex: 1;
+  height: 3px;
+  border-radius: 2px;
+  background: hsl(var(--border-strong));
+}
+
+.stepbar span.on {
+  background: hsl(var(--foreground));
+}
+
+.content {
+  display: flex;
+  flex: 999 1 480px;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.bar {
+  display: flex;
+  width: 100%;
+  max-width: 920px;
+  margin: 0 auto;
+  gap: 16px;
+  align-items: center;
+  justify-content: flex-end;
+  min-height: 4.25rem;
+  padding: 18px clamp(16px, 4vw, 56px) 0;
+}
+
+.bar__wallet {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.bar__who {
+  color: hsl(var(--muted-foreground));
+  font-size: 0.9375rem;
+}
+
+.page {
+  display: grid;
+  flex: 1;
+  align-content: start;
+  gap: 48px;
+  width: 100%;
+  max-width: 920px;
+  margin: 0 auto;
+  padding: 24px clamp(16px, 4vw, 56px) 96px;
+}
+
+.foot {
+  width: 100%;
+  max-width: 920px;
+  margin: 0 auto;
+  padding: 24px clamp(16px, 4vw, 56px) 40px;
+}
+
+.foot .link {
+  margin-left: 6px;
+}
+
+/* Each part of a vault shows only its own sections. */
+.page[data-view="overview"] [data-views]:not([data-views~="overview"]),
+.page[data-view="waiting"] [data-views]:not([data-views~="waiting"]),
+.page[data-view="history"] [data-views]:not([data-views~="history"]),
+.page[data-view="rules"] [data-views]:not([data-views~="rules"]),
+.page[data-view="services"] [data-views]:not([data-views~="services"]) {
+  display: none;
+}
+
+/* ---------------------------------------- a vault ---------------------------------------- */
+
+.state {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  align-items: center;
+  margin: 0;
+  color: hsl(var(--muted-foreground));
+}
+
+.state__mark {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  font-weight: 500;
+}
+
+.state__dot {
+  width: 10px;
+  height: 10px;
+  background: currentColor;
+}
+
+.lead p {
+  margin: 0;
+}
+
+.lead {
+  display: grid;
+  gap: 4px;
+}
+
+.lead__label {
+  color: hsl(var(--muted-foreground));
+}
+
+.lead__value {
+  font-size: clamp(3.25rem, 7vw, 5.5rem);
+  font-weight: 300;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.lead__unit {
+  margin-left: 0.3em;
+  font-size: 0.4em;
+  letter-spacing: 0;
+}
+
+.lead .note {
+  margin-top: 8px;
+}
+
+.numbers {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 24px;
+  margin-top: -12px;
+  border-top: 1px solid hsl(var(--border));
+  border-bottom: 1px solid hsl(var(--border));
+}
+
+/* Four totals in a row when there is room, else two by two. */
+@media (min-width: 1100px) {
+  .numbers {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .numbers:has(.number:nth-child(4)) {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.number {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  padding-block: 18px;
+}
+
+.number .label {
+  color: hsl(var(--muted-foreground));
+  font-size: 0.9375rem;
+}
+
+.number .value {
+  font-size: 1.5rem;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.block h2,
+.how h2 {
+  font-size: 1.5rem;
+  font-weight: 400;
+  letter-spacing: -0.01em;
+}
+
+.block__head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.block__head .link {
+  font-size: 0.9375rem;
+}
+
+/* One line each: a held payment, a decision, a rule. */
+.rows {
+  display: grid;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px 24px;
+  align-items: start;
+  padding-block: 16px;
+  border-top: 1px solid hsl(var(--border));
+}
+
+.row__main {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.row:last-child,
+.sentence:last-child {
+  border-bottom: 1px solid hsl(var(--border));
+}
+
+.row__what {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.row__what strong {
+  font-weight: 500;
+}
+
+.row__why {
+  color: hsl(var(--muted-foreground));
+  font-size: 0.9375rem;
+}
+
+.row__when {
+  padding-top: 2px;
+  color: hsl(var(--muted-foreground));
+  font-size: 0.9375rem;
+  white-space: nowrap;
+}
+
+.row__act {
+  grid-column: 1 / -1;
+}
+
+.row__act:empty {
+  display: none;
+}
+
+.row__act .actions {
+  margin: 0;
+}
+
+.row__act .sub {
+  max-width: 16rem;
+}
+
+.row--recent .sub {
+  display: none;
+}
+
+.row__verdict {
+  font-weight: 500;
+}
+
+.nowrap {
+  white-space: nowrap;
+}
+
+/* A Solana address: whole, or on a phone its two ends. */
+.addr__short {
+  display: none;
+}
+
+@media (max-width: 640px) {
+  .addr__full {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+
+  .addr__short {
+    display: inline;
+  }
+}
+
+/* The exam record under a demo vault's state: a footnote, not the headline. */
+.record {
+  max-width: 40rem;
+  font-size: 0.9375rem;
+}
+
+.sentence {
+  margin: 0;
+  padding-block: 14px;
+  border-top: 1px solid hsl(var(--border));
+}
+
+/* -------------------------------------- the first page -------------------------------------- */
+
+#start-block h1 {
+  font-size: clamp(2.25rem, 5vw, 3.5rem);
+  line-height: 1.12;
+  letter-spacing: -0.015em;
+}
+
+#start-block .lede {
+  max-width: 30em;
+}
+
+.start-row .note {
+  font-size: 0.9375rem;
+}
+
+.open {
+  display: grid;
+  flex: none;
+  gap: 6px;
+  max-width: none;
+  margin-top: 20px;
+}
+
+.open__row {
+  display: flex;
+  gap: 12px;
+}
+
+.how {
+  display: grid;
+  gap: 8px;
+}
+
+.how h2 {
+  margin-bottom: 4px;
+}
+
+.how__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.how__list li {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr);
+  gap: 12px;
+  padding-block: 12px;
+}
+
+.how__list p {
+  margin: 0;
+}
+
+.how__n {
+  color: hsl(var(--muted-foreground));
+  font-size: 1.375rem;
+  font-weight: 300;
+  line-height: 1.2;
+}
+
+/* The exam, under the steps it proves. */
+.how__record {
+  margin-top: 8px;
+  padding-top: 18px;
+  border-top: 1px solid hsl(var(--border));
+  font-size: 0.9375rem;
+}
+
+/* -------------------------------------- making a vault -------------------------------------- */
+
+#create-title {
+  font-size: clamp(2rem, 4.4vw, 3rem);
+  line-height: 1.15;
+  letter-spacing: -0.015em;
+}
+
+.create {
+  gap: 20px;
+  max-width: 44rem;
+  margin-top: 0;
+}
+
+.create--lead {
+  margin-top: 10px;
+}
+
+.create__nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.create__field {
+  display: grid;
+  gap: 8px;
+  max-width: 36rem;
+}
+
+.create .form-row {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 16px 20px;
+}
+
+.create__owner {
+  display: grid;
+  gap: 4px;
+  max-width: 36rem;
+  padding-top: 20px;
+  border-top: 1px solid hsl(var(--border));
+}
+
+.create__owner p {
+  margin: 0;
+}
+
+.create__owner button.quiet {
+  justify-self: start;
+  margin-left: -4px;
+}
+
+.create__sentence {
+  max-width: 36rem;
+  margin: 8px 0 0;
+  font-size: 1.1875rem;
+  line-height: 1.5;
+}
+
+.asks {
+  display: grid;
+}
+
+.ask {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px 32px;
+  align-items: center;
+  padding-block: 24px;
+  border-top: 1px solid hsl(var(--border));
+}
+
+.ask:last-child {
+  border-bottom: 1px solid hsl(var(--border));
+}
+
+.ask__q {
+  margin: 0;
+}
+
+.ask .note {
+  margin-top: 2px;
+  font-size: 0.9375rem;
+}
+
+.sums {
+  display: grid;
+}
+
+.sum {
+  display: grid;
+  grid-template-columns: 11rem minmax(0, 1fr) auto;
+  gap: 16px;
+  align-items: baseline;
+  padding-block: 10px;
+  border-top: 1px solid hsl(var(--border));
+}
+
+.sum:last-child {
+  border-bottom: 1px solid hsl(var(--border));
+}
+
+.sum__term {
+  color: hsl(var(--muted-foreground));
+}
+
+.sum__value {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.create__fine {
+  display: grid;
+  gap: 8px;
+  max-width: 38rem;
+}
+
+.create__fine p {
+  margin: 0;
+}
+
+.create__h2 {
+  margin-top: 12px;
+  font-size: 1.375rem;
+  font-weight: 400;
+}
+
+.create__todo {
+  margin: 0;
+  padding-left: 22px;
+}
+
+/* Setting up: what is done, what is happening, what comes next. */
+.progress {
+  max-width: 40rem;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.progress li {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr);
+  gap: 16px;
+  align-items: center;
+  padding-block: 18px;
+  border-top: 1px solid hsl(var(--border));
+}
+
+.progress li:last-child {
+  border-bottom: 1px solid hsl(var(--border));
+}
+
+.progress__mark {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 1.5px solid hsl(var(--border-strong));
+  border-radius: 50%;
+}
+
+.progress__done .progress__mark {
+  border-color: hsl(var(--risk-low));
+}
+
+.progress__done .progress__mark::after {
+  width: 6px;
+  height: 11px;
+  border-right: 2px solid hsl(var(--risk-low));
+  border-bottom: 2px solid hsl(var(--risk-low));
+  transform: translateY(-2px) rotate(45deg);
+  content: "";
+}
+
+.progress__now .progress__mark {
+  border-color: hsl(var(--border));
+  border-top-color: hsl(var(--foreground));
+  animation: turn 1s linear infinite;
+}
+
+.progress__next {
+  color: hsl(var(--subtle-foreground));
+}
+
+@keyframes turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .progress__now .progress__mark {
+    animation: none;
+  }
+}
+
+/* ------------------------------------- fields and buttons ------------------------------------- */
+
+.form-field input,
+.open input,
+.switch__open input,
+.wallet input {
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  min-height: 2.75rem;
+  padding: 0 12px;
+  border: 1px solid hsl(var(--border-strong));
+  border-radius: var(--radius);
+  outline: none;
+  background: hsl(var(--field));
+  color: inherit;
+  font-size: 1.0625rem;
+}
+
+.form-field input:focus,
+.open input:focus,
+.switch__open input:focus,
+.wallet input:focus,
+.form-field__box:focus-within {
+  border-color: hsl(var(--primary));
+}
+
+.form-field {
+  gap: 6px;
+}
+
+.form-field__box {
+  display: flex;
+  align-items: center;
+  border: 1px solid hsl(var(--border-strong));
+  border-radius: var(--radius);
+  background: hsl(var(--field));
+}
+
+.form-field__box input {
+  border: 0;
+  background: transparent;
+}
+
+.form-field__unit {
+  padding: 0 12px;
+  color: hsl(var(--muted-foreground));
+  font-size: 0.9375rem;
+}
+
+.bar__wallet button,
+.create__nav button,
+.button-secondary,
+.switch__open button,
+.open button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.75rem;
+  padding: 0 1.125rem;
+  border: 1px solid hsl(var(--border-strong));
+  border-radius: var(--radius);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font-size: 1rem;
+}
+
+.create__nav button,
+.create__nav .button-secondary {
+  min-height: 3rem;
+  padding: 0 1.5rem;
+  font-size: 1.0625rem;
+}
+
+.bar__wallet button:hover,
+.create__nav button:hover,
+.button-secondary:hover,
+.switch__open button:hover,
+.open button:hover {
+  background: hsl(var(--surface-2));
+}
+
+.bar__wallet button.primary,
+.create__nav button.primary {
+  border-color: hsl(var(--primary));
+  background: hsl(var(--primary));
+  color: hsl(var(--primary-foreground));
+  font-weight: 500;
+}
+
+.bar__wallet button.primary:hover,
+.create__nav button.primary:hover {
+  border-color: hsl(var(--primary-hover));
+  background: hsl(var(--primary-hover));
+}
+
+.button-primary {
+  border-radius: var(--radius);
+}
+
+/* A small word-button beside a fact, like "Change". */
+button.quiet {
+  min-height: 2.75rem;
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  color: hsl(var(--soft-ink));
+  cursor: pointer;
+  font-size: 0.9375rem;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+/* A table with no rows yet shows only its note. */
+.table-wrap:has(tbody:empty) {
+  display: none;
+}
+
+/* ------------------------------------------ a phone ------------------------------------------ */
+
+@media (max-width: 760px) {
+  .side {
+    position: static;
+    flex-basis: 100%;
+    gap: 14px;
+    height: auto;
+    overflow: visible;
+    padding: 14px 16px;
+    border-right: 0;
+    border-bottom: 1px solid hsl(var(--border));
+  }
+
+  .side .brand {
+    padding: 0;
+  }
+
+  .side__body {
+    gap: 12px;
+  }
+
+  .side__more {
+    display: none !important;
+  }
+
+  /* The parts of a vault in one row that scrolls; its right edge fades to say there is more. */
+  .side__nav {
+    display: flex;
+    margin-inline: -16px;
+    padding-inline: 16px 48px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 48px), transparent);
+    mask-image: linear-gradient(to right, #000 calc(100% - 48px), transparent);
+  }
+
+  .side__meta {
+    margin: 0;
+    padding: 0;
+  }
+
+  .bar {
+    min-height: 0;
+    padding-top: 14px;
+  }
+
+  /* On a vault's page the theme switch sits in the strip beside the name, and the bar under the
+     strip holds only the wallet, lined up with the text. */
+  .shell {
+    position: relative;
+  }
+
+  .shell:not(.shell--plain) .theme {
+    position: absolute;
+    top: 16px;
+    right: 16px;
+  }
+
+  .shell:not(.shell--plain) .bar {
+    justify-content: flex-start;
+    padding-top: 18px;
+  }
+
+  .shell:not(.shell--plain) .bar:has(.bar__wallet:empty) {
+    padding-top: 0;
+  }
+
+  .page {
+    gap: 40px;
+    padding-top: 12px;
+    padding-bottom: 56px;
+  }
+
+  .shell--plain .page {
+    padding-top: 28px;
+  }
+
+  /* The exam record stays on the overview; the held list explains each wait itself. */
+  .page[data-view="waiting"] #record {
+    display: none;
+  }
+
+  .row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+
+  .row__when {
+    padding-top: 0;
+    font-size: 0.875rem;
+  }
+
+  .row__act {
+    margin-top: 8px;
+  }
+
+  .ask {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sum {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .sum__term {
+    grid-column: 1 / -1;
+    margin-bottom: -10px;
+  }
+}
+
+@media (max-width: 640px) {
+  /* The limits: each on its own line, its name on the left and a short box on the right. */
+  .create .form-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+
+  .create .form-row .form-field {
+    grid-template-columns: minmax(0, 1fr) 9.5rem;
+    gap: 12px;
+    align-items: center;
+  }
+
+  /* Every decision: when and who on one line, then what, the vault's answer and the transaction. */
+  #decisions-block .table-wrap tr {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: 12px;
+  }
+
+  #decisions-block .table-wrap td:nth-child(2) {
+    color: hsl(var(--muted-foreground));
+    font-size: 0.9375rem;
+  }
+
+  #decisions-block .table-wrap td:nth-child(n + 3) {
+    grid-column: 1 / -1;
+  }
+
+  /* Services: the address and the payee, then the price and when it was locked side by side. */
+  #terms-block .table-wrap tr {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: 20px;
+  }
+
+  #terms-block .table-wrap td:nth-child(-n + 2) {
+    grid-column: 1 / -1;
+  }
 }

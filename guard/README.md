@@ -12,9 +12,12 @@ Everything here runs on NEAR testnet and Solana devnet, and every result links t
 1. **See what a vault did.** Open
    [svalin-guard.noobshole.workers.dev/?vault=noobshole-vault.testnet](https://svalin-guard.noobshole.workers.dev/?vault=noobshole-vault.testnet).
    You should see what the agent asked for, what was paid and stopped, the payments waiting for
-   the owner, and every decision with its reason and its transaction. To serve the page yourself,
-   run `node dashboard/serve.mjs` (Node 22 or newer, nothing to install) and open
-   http://127.0.0.1:8410/?vault=noobshole-vault.testnet.
+   the owner, and every decision with its reason and its transaction. This vault is the record of
+   the [12 November exam](#the-exams-on-noobshole-vaulttestnet), on version 0.2.0. At the end of
+   the exam it froze itself after two look-alikes and a forged grade within an hour. It is left
+   that way on purpose, so the payments waiting for the owner have waited since that day. To
+   serve the page yourself, run `node dashboard/serve.mjs` (Node 22 or newer, nothing to install)
+   and open http://127.0.0.1:8410/?vault=noobshole-vault.testnet.
 2. **The agent's key can only ask.**
    `near account list-keys noobshole-vault.testnet network-config testnet now` shows one key,
    allowed to call `request_payment`, `request_buy`, `request_solana_payment` and
@@ -103,7 +106,8 @@ Every decision is a NEP-297 event with a fixed reason code, such as `PRICE_CHANG
 
 Run on 12 November 2026, on version 0.2.0 of the vault (code hash
 `2u1jejWMHwgMU2fX8GW3ut5CkirJU4jF5MwvRKyxve6F`). The owner made it from their own wallet on the
-vault page. This folder now holds 0.2.1 ([versions](#versions)).
+vault page. This folder now holds 0.2.1 ([versions](#versions)). The vault froze itself at the end
+of the exam and is left frozen on purpose, so its page stays the record of it.
 
 ### The scam exam
 
@@ -244,8 +248,9 @@ Step by step, with pictures:
 [Make your first vault](https://svalin.noobshole.workers.dev/docs/guard/walkthrough).
 
 On [the vault page](https://svalin-guard.noobshole.workers.dev), connect your wallet, choose
-**Create a vault** and paste the agent's public key into **Your agent's public key** (or add it
-later under **Change the rules**, **The agent**; a new key waits for the vault's delay). Your
+**Create a vault** and, on the **Safety** step, paste the agent's public key into **Agent's
+public key**. You can also add it later: open the vault's **Rules**, then **Change the rules**,
+**The agent**. A new key waits for the vault's delay. Your
 wallet is asked for one thing, to send 6 test NEAR. Then run the exams against the vault with the
 agent's key file:
 
