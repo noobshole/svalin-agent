@@ -53,6 +53,7 @@
   const TX_HASH = /^[1-9A-HJ-NP-Za-km-z]{43,44}$/;
   const REFRESH_MS = 20_000;
   const QUIET_CONNECT_MS = 20_000;
+  const WALLET_LATE_MS = 25_000;
   /** How long a transaction may still gain events (a TEE check, a transfer callback). */
   const SETTLE_MS = 120_000;
   const PAGE = 200;
@@ -987,13 +988,31 @@
     };
   }
 
-  const OPENING = "Its window can take a few seconds to open.";
   const POPUP_BLOCKED = "Your browser blocked the wallet's window. Allow pop-ups for this page in the address bar, then try again.";
 
   /** Says something about the wallet, on whichever part of the page is open. */
   function say(message) {
     $("said-text").textContent = message;
     $("said").hidden = !message;
+  }
+
+  /**
+   * Says what the wallet is asked until its window opens, and what to do when none does. Returns what
+   * ends the wait.
+   */
+  function sayUntilOpen(what) {
+    const asked = `${what} Its window can take 10 seconds to open.`;
+    const since = Date.now();
+    say(asked);
+    const timer = setInterval(() => {
+      const open = document.querySelector('.hot-connector-popup:not([style*="display: none"])');
+      const late = Date.now() - since > WALLET_LATE_MS;
+      if (!open && !late) return;
+      clearInterval(timer);
+      if ($("said-text").textContent !== asked) return;
+      say(open ? "" : "Still waiting for your wallet. If its window did not open, reload this page and try again.");
+    }, 500);
+    return () => clearInterval(timer);
   }
 
   /** Why the wallet did not do it, in plain words. */
@@ -1027,6 +1046,7 @@
     say("");
     renderWallet();
     let picked = false;
+    let opened = () => {};
     try {
       const connector = await walletConnector();
       let session;
@@ -1036,7 +1056,7 @@
       } else {
         const walletId = await connector.selectWallet({ features: {} });
         picked = true;
-        say(`Connecting your wallet. ${OPENING}`);
+        opened = sayUntilOpen("Connecting your wallet.");
         session = await connector.connect({ walletId });
       }
       const accounts = await within(QUIET_CONNECT_MS, session.getAccounts());
@@ -1049,6 +1069,7 @@
       const closedList = !picked && error?.message === "User rejected";
       if (!quiet && !closedList) say(`Your wallet is not connected. ${walletProblem(error)}`);
     }
+    opened();
     wallet.connecting = false;
     renderWallet();
   }
@@ -1090,7 +1111,7 @@
     wallet.confirmFreeze = false;
     wallet.confirmRevoke = false;
     wallet.blocked = false;
-    say(`Asking your wallet to ${what}. ${OPENING}`);
+    const opened = sayUntilOpen(`Asking your wallet to ${what}.`);
     renderWallet();
     try {
       const result = await (await walletSession()).signAndSendTransaction({
@@ -1113,6 +1134,7 @@
       // A wallet can report a failure of its own and still have sent it.
       say(problem === text ? `Your wallet did not confirm it: ${text}` : `Nothing was sent. ${problem}`);
     } finally {
+      opened();
       wallet.busy = false;
       renderWallet();
     }

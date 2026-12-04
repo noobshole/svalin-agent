@@ -1325,6 +1325,18 @@ details.who[open] summary {
   color: hsl(var(--muted-foreground));
 }
 
+/* NEAR Connect keeps a wallet in a frame with "display: none" until the wallet says it is ready. Chrome
+   hardly runs such a frame, so a large wallet never gets ready. It stays drawn instead, see-through
+   and out of the way of clicks. */
+.hot-connector-popup[style*="display: none"] {
+  display: block !important;
+  pointer-events: none;
+}
+
+.hot-connector-popup[style*="display: none"] .modal-container {
+  opacity: 0 !important;
+}
+
 /* What the wallet says, over the bottom of the page: an approval can fail on any part of it. It sits
    above the wallet's own window, which covers the page and cannot tell when its pop-up was blocked. */
 .said {
