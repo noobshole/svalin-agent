@@ -1,0 +1,1 @@
+Scan an address before you send. The scan of intent5.near, a copy of intents.near, says block.
