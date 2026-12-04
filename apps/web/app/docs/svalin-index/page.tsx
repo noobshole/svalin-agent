@@ -19,7 +19,7 @@ export default function IndexDocsPage() {
         ["proofs", "Proofs on NEAR"],
         ["try", "Try it"],
       ]}
-      lede="Every NEAR token Rhea Finance prices, graded by the real money behind its price."
+      lede="NEAR tokens graded by the real money behind their price."
       path="/docs/svalin-index"
       title="Svalin Index"
     >
@@ -60,15 +60,16 @@ export default function IndexDocsPage() {
         in their pools, so NEAR counts the USDC beside it and never itself.
       </p>
       <p>
-        Prices and pools come from Rhea Finance, the NEAR exchange formerly called Ref Finance. Only Rhea’s pools count, so a token that trades mostly on
-        exchanges outside NEAR, or one Rhea does not price at all, can look thinner here than it is.
+        The Index covers the tokens that Rhea Finance, the NEAR exchange formerly called Ref Finance, has priced. Only Rhea’s pools count, so a token that trades
+        mostly on exchanges outside NEAR can look thinner here than it is. When Rhea’s price list cannot be read, the prices come from Intear and from the pools
+        themselves, and the edition says so.
       </p>
       <p>Backing also has to hold for 24 hours. A pool added this morning cannot lift a grade today, and a pool pulled for an hour still lowers it.</p>
 
       <h2 id="exit">Exit prices</h2>
       <p>
-        Every token also has exit prices: what selling $1K, $10K or $100K of it would actually fetch, how much can be sold close to the quoted price, and the most
-        its whole supply could fetch. They need nothing but an edition’s data, so anyone can recompute them.
+        Exit prices say what selling $1K, $10K or $100K of a token would fetch, how much can be sold close to the quoted price, and the most its whole supply could
+        fetch. They need nothing but an edition’s data, so anyone can recompute them.
       </p>
       <p>
         Each token also shows its price and real backing over the last 30 days, one point a day. <code>GET /v1/index/near-tokens/daily</code> returns them

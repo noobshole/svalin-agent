@@ -67,7 +67,7 @@ export default async function RoutesPage() {
                 <code>GET /v1/index/near-tokens</code>
               </td>
               <td>
-                The <Link href="/ratings">Svalin Index</Link>: every NEAR token graded A to F
+                The <Link href="/ratings">Svalin Index</Link>, with every token’s grade
               </td>
             </tr>
             <tr>
@@ -117,7 +117,7 @@ export default async function RoutesPage() {
       <h2 id="reference">Reference</h2>
       <ul>
         <li>
-          <a href={`${API_BASE_URL}/openapi.json`}>OpenAPI</a> and <a href={`${API_BASE_URL}/llms.txt`}>llms.txt</a>: machine-readable descriptions of the API.
+          <a href={`${API_BASE_URL}/openapi.json`}>OpenAPI</a> and <a href={`${API_BASE_URL}/llms.txt`}>llms.txt</a> describe the API for programs and agents.
         </li>
         <li>
           <a href="https://github.com/noobshole/svalin-agent">Source code</a> on GitHub. Its README is for developers who want to read the code or run their own

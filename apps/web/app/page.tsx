@@ -1,16 +1,16 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 
+import { Curl } from "@/components/curl";
 import { Seal } from "@/components/seal";
 import { HeroSeal, IndexCount, IndexDots, SealStage } from "@/components/seal-stage";
-import { API_BASE_URL } from "@/lib/api";
 
 const QUESTIONS: { question: string; answer: ReactNode }[] = [
   {
     question: "What does a scan tell me?",
     answer: (
       <>
-        Paste a Solana address or a NEAR account. Svalin tells you whether it is safe to pay (allow, caution or block, with the reasons) and grades the money it
+        Paste a Solana address or a NEAR account. Svalin answers allow, caution or block for paying it, with the reasons, and grades the money it
         holds from A to F. A means the money is well spread, with some in stablecoins. F means most of it sits in one token or in tokens that are hard to
         sell. On NEAR, a scan also shows what the holdings would really sell for.{" "}
         <Link className="link" href="/scan">
@@ -65,7 +65,7 @@ const QUESTIONS: { question: string; answer: ReactNode }[] = [
       <>
         Yes. Add the Svalin MCP server to Claude, Cursor or any MCP client, and the agent can run the same scan before every payment. It pays per call from a
         wallet you control, with a limit per call and per session. Before the agent pays any other x402 service, the server can also check that the payee and
-        price haven’t changed.{" "}
+        price haven’t changed, whichever wallet the agent pays from.{" "}
         <Link className="link" href="/docs/mcp">
           Set it up
         </Link>
@@ -90,7 +90,7 @@ const QUESTIONS: { question: string; answer: ReactNode }[] = [
       <>
         Yes. Every Index edition is on GitHub with the data it was built from, so anyone can recompute the grades. Once a day an edition is sealed, and its
         fingerprint goes into the Svalin Registry on NEAR’s test network, where any contract can check a grade. The data comes from Helius for Solana, and
-        from FastNEAR and Rhea Finance for NEAR.
+        from FastNEAR, Intear and Rhea Finance for NEAR.
       </>
     ),
   },
@@ -156,7 +156,7 @@ export default function HomePage() {
             </div>
             <div className="beat__text" data-beat="">
               <h2 className="title">
-                <span className="dim">root.near looks like $189 million.</span> It holds about $93,000.
+                <span className="dim">root.near looks like $189 million.</span> <span className="max-lg:block">It holds about $93,000.</span>
               </h2>
               <p>
                 Someone sent it a nameless token quoted at $48,447 each, with nothing behind that price. Svalin counts real money only, and graded the
@@ -199,7 +199,7 @@ export default function HomePage() {
                 never charged.
               </p>
               <pre tabIndex={0}>
-                <code>{`curl ${API_BASE_URL}/v1/demo/scan/root.near`}</code>
+                <Curl path="/v1/demo/scan/root.near" />
               </pre>
               <Link className="link justify-self-start" href="/docs">
                 Read the docs

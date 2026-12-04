@@ -12,7 +12,7 @@ const NEAR_ACCOUNT_ID = /^(([a-z\d]+[-_])*[a-z\d]+\.)*([a-z\d]+[-_])*[a-z\d]+$/;
 const EXAMPLES = [
   { label: "root.near", address: "root.near" },
   { label: "intent5.near (a look-alike)", address: "intent5.near" },
-  { label: "7xKX…gAsU (Solana)", address: "7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU" },
+  { label: "9WzD…AWWM (Solana)", address: "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM" },
 ];
 
 /** Returns the address to scan, or null when it is neither a Solana address nor a NEAR account. */
@@ -30,8 +30,8 @@ export function scanHref(address: string, payer = "") {
 }
 
 /**
- * One box for every address: a scan says whether it is safe to pay and how risky the money it
- * holds is. With Svalin Pro there is a second, optional box for the visitor's own wallet.
+ * One box for every address: a scan gives allow, caution or block for paying it, and grades the money it
+ * holds. With Svalin Pro there is a second, optional box for the visitor's own wallet.
  */
 export function ScanForm({
   initialValue = "",

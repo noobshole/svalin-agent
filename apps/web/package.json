@@ -7,6 +7,7 @@
     "build": "next build && node scripts/write-headers.mjs",
     "lint": "next typegen && tsc --noEmit",
     "typecheck": "next typegen && tsc --noEmit",
+    "test": "node --test \"lib/**/*.test.mjs\"",
     "start": "npx --yes wrangler@4.146.0 dev --port 3000",
     "deploy": "npx --yes wrangler@4.146.0 deploy"
   },

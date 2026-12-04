@@ -49,12 +49,12 @@ export default async function PlansPage() {
               <td data-label="What you get">Every paid route, in USDC over x402, with no account</td>
             </tr>
             <tr>
-              <td>Svalin Pro</td>
+              <td className="whitespace-nowrap">Svalin Pro</td>
               <td data-label="Price">{price("/v1/keys/pro", "$9")} a month, or $90 a year</td>
               <td data-label="What you get">100 calls a day, on the website and in your agent</td>
             </tr>
             <tr>
-              <td>Svalin Business</td>
+              <td className="whitespace-nowrap">Svalin Business</td>
               <td data-label="Price">{price("/v1/keys/business", "$79")} a month</td>
               <td data-label="What you get">200,000 calls for heavy agent use</td>
             </tr>
@@ -66,7 +66,7 @@ export default async function PlansPage() {
       </p>
 
       <h2 id="free">What stays free</h2>
-      <p>Every check shows every warning, with or without a pass: Svalin never hides “don’t pay this address” behind a paywall.</p>
+      <p>Every check shows every warning, with or without a pass. “Don’t pay this address” is never behind a paywall.</p>
 
       <h2 id="limits">When limits reset</h2>
       <p>

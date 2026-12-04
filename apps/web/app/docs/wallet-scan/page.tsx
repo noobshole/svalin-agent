@@ -24,9 +24,12 @@ export default function WalletScanPage() {
       title="Risk report"
     >
       <h2 id="get">What you get</h2>
-      <p>Svalin returns a priced portfolio and a risk report: a score from 0, the safest, to 100, a grade from A to F, and findings that say what each risk means for the wallet.</p>
       <p>
-        On NEAR, a report also says what the wallet would actually fetch if everything were sold now. A position that is large next to the real money in its
+        Svalin returns a priced portfolio and a risk report. The report has a score from 0, the safest, to 100, a grade from A to F, and findings that say what each risk means
+        for the wallet.
+      </p>
+      <p>
+        On NEAR, a report also says what the wallet would fetch if everything were sold now. A position that is large next to the real money in its
         pools cannot be sold at its quoted price, so a wallet that looks rich may not be.
       </p>
 
@@ -44,20 +47,20 @@ export default function WalletScanPage() {
           <tbody>
             <tr>
               <td>Concentration</td>
-              <td data-label="Points">Up to 45</td>
+              <td className="whitespace-nowrap" data-label="Points">Up to 45</td>
               <td data-label="What it looks at">The largest bet outside stablecoins, from 30% of the wallet up to 80%. A token and its staked forms count as one bet.</td>
             </tr>
             <tr>
               <td>Stablecoin cushion</td>
-              <td data-label="Points">Up to 20</td>
+              <td className="whitespace-nowrap" data-label="Points">Up to 20</td>
               <td data-label="What it looks at">Added when stablecoins are under 15% of the wallet, and highest at none.</td>
             </tr>
             <tr>
               <td>Long tail</td>
-              <td data-label="Points">Up to 35</td>
+              <td className="whitespace-nowrap" data-label="Points">Up to 35</td>
               <td data-label="What it looks at">
-                Tokens outside Svalin’s curated list, and memecoins at 60% of their value, up to 50% of the wallet. On NEAR, each long-tail token counts by its
-                liquidity grade: less for real backing, in full for none.
+                Tokens outside Svalin’s curated list, and memecoins at 60% of their value, up to 50% of the wallet. On NEAR, a long-tail token with
+                real backing counts for less, and one with none counts in full.
               </td>
             </tr>
           </tbody>

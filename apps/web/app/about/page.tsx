@@ -9,87 +9,65 @@ export const metadata: Metadata = {
   description: "Svalin rates wallets, tokens and payments on NEAR and Solana, for people and AI agents. It only reads public data and can never move funds.",
 };
 
-const contents: [string, string][] = [
-  ["why", "Why it exists"],
-  ["what", "What it does"],
-  ["how", "How we work"],
-  ["name", "The name"],
-  ["status", "Status"],
+const PRODUCTS: { name: string; href?: string; body: string; status: "live" | "testnet" }[] = [
+  { name: "Scan", href: "/scan", body: "Allow, caution or block for an address, and a grade for its money", status: "live" },
+  { name: "Svalin Index", href: "/ratings", body: "NEAR tokens graded by the real money behind their price", status: "live" },
+  { name: "Svalin Guard", href: "/guard", body: "A vault that decides what an AI agent may spend", status: "testnet" },
+  { name: "Svalin Registry", body: "Token grades on NEAR, where a contract can check them", status: "testnet" },
 ];
 
 export default function AboutPage() {
   return (
     <DocPage
-      contents={contents}
+      contents={[
+        ["name", "The name"],
+        ["status", "Where it stands"],
+        ["trust", "How to check it"],
+        ["contact", "Contact"],
+      ]}
+      lede="Svalin rates wallets, tokens and payments on NEAR and Solana. People and AI agents use it to check an address or a token before they send money."
       path="/about"
-      lede="Svalin rates wallets, tokens and payments on NEAR and Solana. AI agents and the people who run them use it to check an address or a token before they send money. It only reads public data."
       title="About Svalin"
     >
-      <h2 id="why">Why it exists</h2>
-      <p>
-        AI agents now hold and spend money, and they can be talked into bad decisions. The data they read can be wrong too. Anyone can create a token, put a price on it and send it to a
-        wallet, and a look-alike address can be planted in a wallet’s history so the next payment goes to a thief. Svalin checks for these things before the money moves.
-      </p>
+      <h2 id="name">The name</h2>
+      <p>In Norse myth, Svalinn is the shield that stands before the sun and keeps it from burning the earth. Svalin stands between an agent and a bad payment.</p>
 
-      <h2 id="what">What it does</h2>
+      <h2 id="status">Where it stands</h2>
+      <p>Svalin is early. Two parts are live, and two run on NEAR’s test network.</p>
       <div className="table-wrap">
         <table>
           <thead>
             <tr>
               <th>Product</th>
-              <th>The question it answers</th>
+              <th>What it does</th>
+              <th>Status</th>
             </tr>
           </thead>
           <tbody>
-            <tr>
-              <td>
-                <Link href="/scan">Scan</Link>
-                <Status kind="live" />
-              </td>
-              <td>Is this address safe to pay, and how risky is the money it holds?</td>
-            </tr>
-            <tr>
-              <td>
-                <Link href="/ratings">Svalin Index</Link>
-                <Status kind="live" />
-              </td>
-              <td>Is there real money behind this token’s price?</td>
-            </tr>
-            <tr>
-              <td>
-                <Link href="/guard">Svalin Guard</Link>
-                <Status kind="testnet" />
-              </td>
-              <td>What can an AI agent spend, under rules the chain enforces?</td>
-            </tr>
-            <tr>
-              <td>
-                Svalin Registry
-                <Status kind="testnet" />
-              </td>
-              <td>Can a contract confirm this token’s grade on-chain?</td>
-            </tr>
+            {PRODUCTS.map((product) => (
+              <tr key={product.name}>
+                <td className="whitespace-nowrap">{product.href ? <Link href={product.href}>{product.name}</Link> : product.name}</td>
+                <td>{product.body}</td>
+                <td className="whitespace-nowrap">
+                  <Status className="!ml-0" kind={product.status} />
+                </td>
+              </tr>
+            ))}
           </tbody>
         </table>
       </div>
-
-      <h2 id="how">How we work</h2>
-      <ul>
-        <li>Svalin never asks for wallet keys, approvals or signatures, and has no way to move anyone’s funds.</li>
-        <li>The same data always gives the same answer. No language model computes a number.</li>
-        <li>Every Index edition keeps its inputs, so anyone can recompute every grade.</li>
-        <li>The code and the method are public.</li>
-      </ul>
-
-      <h2 id="name">The name</h2>
-      <p>In Norse myth, Svalinn is the shield that stands before the sun and keeps it from burning the earth. Svalin stands between an agent and a bad payment.</p>
-
-      <h2 id="status">Status</h2>
-      <p>
-        Svalin is early. The scan and the Index are live, and each chain moves from its test network to real USDC on its own. The Registry and the Guard run on NEAR’s test network. The
-        <Link href="/whitepaper"> whitepaper</Link> describes them, and the <Link href="/roadmap">roadmap</Link> shows what comes next.
-      </p>
       <PaymentNetworks className="mb-4" />
+      <p>
+        The <Link href="/roadmap">roadmap</Link> shows what comes next.
+      </p>
+
+      <h2 id="trust">How to check it</h2>
+      <p>
+        The code and the method are public, and every Index edition keeps its data, so anyone can recompute a grade. Svalin never asks for a key, an approval or a signature. The{" "}
+        <Link href="/whitepaper">whitepaper</Link> describes the whole design.
+      </p>
+
+      <h2 id="contact">Contact</h2>
       <p>
         Questions, bugs and ideas are welcome on <a href="https://github.com/noobshole/svalin-agent/issues">GitHub</a>.
       </p>

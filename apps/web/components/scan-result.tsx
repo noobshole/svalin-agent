@@ -3,22 +3,23 @@
 import type { RecipientCheck, TokenNotice } from "@svalin-agent/shared";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 import { FreeCallsLeft, FreeLimitReached } from "@/components/free-calls";
 import { ProReminder, useProPass } from "@/components/pro-status";
-import { RiskReportView, checkedAt, gradeSentence, gradeText } from "@/components/risk-report";
+import { RiskReportView, checkedAt, gradeSentence } from "@/components/risk-report";
 import { ScanForm } from "@/components/scan-form";
 import { Seal } from "@/components/seal";
-import { gradeTone } from "@/components/token-index";
 import { getScan, type ReportProblem, type ScanResult as ScanAnswer } from "@/lib/api";
+import { gradeTone } from "@/lib/grades";
 import { isRunning } from "@/lib/pro";
+import { ageLabel, gradeLabel } from "@/lib/scan-labels";
 import type { SealTone } from "@/lib/seal";
 import { cn } from "@/lib/utils/cn";
 import { formatUsd, shortAddress, typeset } from "@/lib/utils/formatting";
 
 /** Keeps a seal small enough that it and the form below it fit on one screen. */
-const SEAL_WIDTH = "w-full max-w-[min(100%,58vh)]";
+const SEAL_WIDTH = "w-full max-w-[min(100%,58vh)] justify-self-center";
 
 /* Colour only carries meaning here: the verdict, each reason's severity and the grade. */
 const verdictStyle: Record<RecipientCheck["verdict"], { label: string; summary: string; text: string; tone: SealTone }> = {
@@ -43,7 +44,7 @@ const kindLabel: Record<RecipientCheck["kind"], string> = {
   missing: "Does not exist",
 };
 
-/** One address, two answers: is it safe to pay, and how risky is the money it holds. */
+/** One address: the verdict on paying it, and apart from that, a grade for the money it holds (or a token's Index grade). */
 export function ScanResult() {
   const params = useSearchParams();
   const address = params.get("address")?.trim() ?? "";
@@ -69,7 +70,7 @@ export function ScanResult() {
 
   const scan = result?.ok ? result : null;
   const verdict = scan ? verdictStyle[scan.check.verdict] : null;
-  const grade = scan?.report?.grade ?? scan?.reportProblem?.token?.grade ?? null;
+  const label = scan ? gradeLabel(scan) : null;
 
   return (
     <main className="page main">
@@ -77,19 +78,10 @@ export function ScanResult() {
         <div className="contents lg:sticky lg:top-8 lg:col-span-2 lg:grid lg:content-start lg:justify-items-center lg:gap-8">
           <div className={cn("order-1 lg:order-none", SEAL_WIDTH)}>
             <Seal address={address} tone={verdict?.tone ?? "soft"}>
-              {verdict ? (
-                <span className="grid justify-items-center gap-[3cqw]">
-                  <span className={cn("text-[10cqw] font-light leading-none", verdict.text)}>{verdict.label}</span>
-                  {grade ? (
-                    <span className="text-[4.2cqw] leading-none text-mutedForeground">
-                      Portfolio <span className={gradeText[grade]}>{grade}</span>
-                    </span>
-                  ) : null}
-                </span>
-              ) : null}
+              {verdict ? <span className={cn("text-[10cqw] font-light leading-none", verdict.text)}>{verdict.label}</span> : null}
             </Seal>
           </div>
-          <div className={cn("order-3 lg:order-none", SEAL_WIDTH)}>
+          <div className="order-3 w-full lg:order-none lg:max-w-[min(100%,58vh)]">
             <ScanForm initialPayer={payer} key={address + payer} />
           </div>
         </div>
@@ -97,7 +89,8 @@ export function ScanResult() {
         <div className="order-2 grid min-w-0 gap-12 lg:order-none lg:col-span-2">
           <header className="grid gap-2">
             <h1 className="title break-all [text-wrap:wrap]">{address}</h1>
-            <p className="lede">{verdict ? verdict.summary : result ? null : "Checking the address…"}</p>
+            {verdict ? <p className="lede">{verdict.summary}</p> : result ? null : <p className="lede">Checking the address…</p>}
+            {scan ? <p className="text-sm text-mutedForeground">Checked {checkedAt(scan.check.checkedAt)}</p> : null}
           </header>
 
           <ProReminder />
@@ -111,10 +104,13 @@ export function ScanResult() {
                 <CheckView check={result.check} />
               </section>
 
-              <section aria-label="Portfolio" className="grid gap-6">
+              <section aria-label={label?.heading ?? "Portfolio"} className="grid gap-6">
                 <div className="grid gap-2">
                   <h2 className="title">
-                    Portfolio{result.report?.grade ? <span className={cn("ml-3", gradeText[result.report.grade])}>{result.report.grade}</span> : null}
+                    {label?.heading ?? "Portfolio"}
+                    {label && label.kind !== "none" ? (
+                      <span className={cn("ml-3", gradeTone[label.grade])}>{label.grade}</span>
+                    ) : null}
                   </h2>
                   {result.report ? <p className="text-mutedForeground">{gradeSentence(result.report)}</p> : null}
                 </div>
@@ -132,25 +128,13 @@ export function ScanResult() {
             </div>
           )}
 
-          {pro ? null : (
-            <p className="border-t border-border pt-4 text-sm text-mutedForeground">
-              <Link className="link text-foreground" href="/pricing">
-                Svalin Pro
-              </Link>{" "}
-              also compares the address with wallets you paid recently, which catches a look-alike planted in your history. Agents can run the same scan{" "}
-              <Link className="link text-foreground" href="/docs">
-                through the API
-              </Link>
-              .
-            </p>
-          )}
         </div>
       </div>
     </main>
   );
 }
 
-const scanGives = [
+const scanGives: { title: string; body: ReactNode }[] = [
   {
     title: "Allow, caution or block",
     body: "Decided by what kind of account it is, how old it is, how much it has been used, and whether its name copies a well-known account.",
@@ -167,6 +151,18 @@ const scanGives = [
     title: "Your recent payments",
     body: "With Svalin Pro, the scan also compares the address with wallets you paid recently. That catches a look-alike planted in your history.",
   },
+  {
+    title: "In an AI agent",
+    body: (
+      <>
+        The same scan over HTTP or the MCP server, paid per call. The{" "}
+        <Link className="link text-foreground" href="/docs">
+          docs
+        </Link>{" "}
+        show both.
+      </>
+    ),
+  },
 ];
 
 /** Before a scan: the form beside a seal that redraws as you type, with what a scan answers underneath. */
@@ -179,7 +175,7 @@ function ScanIntro() {
       <section className="grid4 items-center">
         <div className="grid content-start gap-6 lg:col-span-2">
           <h1 className="display">
-            <span className="dim">Before you send money,</span> check the address.
+            <span className="dim block">Before you send money,</span> check the address.
           </h1>
           <p className="lede">
             Paste a Solana address or a NEAR account. Svalin tells you if anything about it looks like a scam, and grades the money it holds from A to F. It’s
@@ -188,7 +184,7 @@ function ScanIntro() {
           <ProReminder />
           <ScanForm onValue={setTyped} showExamples />
         </div>
-        <div className={cn("lg:col-span-2 lg:justify-self-center", SEAL_WIDTH)}>
+        <div className="half-seal">
           <Seal address={shown} tone="blue">
             <span className="text-[3.6cqw] leading-tight [overflow-wrap:anywhere]">{shortAddress(shown)}</span>
           </Seal>
@@ -203,21 +199,11 @@ function ScanIntro() {
           </div>
         ))}
       </dl>
-
-      <div className="grid4 mt-5">
-        <p className="text-sm text-mutedForeground lg:col-span-2 lg:col-start-3">
-          Agents can run the same scan{" "}
-          <Link className="link text-foreground" href="/docs">
-            through the API
-          </Link>
-          .
-        </p>
-      </div>
     </main>
   );
 }
 
-/** The recipient check: what the address is, and each reason for the verdict. */
+/** The recipient check: each reason for the verdict, then what the address is. */
 function CheckView({ check }: { check: RecipientCheck }) {
   const { ageDays, transactions, transactionsAtLeast } = check.signals;
   const facts = [
@@ -228,22 +214,13 @@ function CheckView({ check }: { check: RecipientCheck }) {
       value: transactions === null ? "Unknown" : `${transactionsAtLeast ? "At least " : ""}${transactions.toLocaleString("en-US")}`,
     },
   ];
-  // "Nothing unusual" only repeats the age and transactions shown just above it.
+  // "Nothing unusual" only repeats the age and transactions shown just below it.
   const reasons = check.reasons.filter((reason) => reason.code !== "established");
 
   return (
-    <div className="grid gap-8">
-      <dl className="border-b border-border">
-        {facts.map((fact) => (
-          <div className="line" key={fact.label}>
-            <dt className="text-mutedForeground">{fact.label}</dt>
-            <dd className="text-lg">{fact.value}</dd>
-          </div>
-        ))}
-      </dl>
-
+    <div className="border-b border-border">
       {reasons.length > 0 ? (
-        <ul aria-label="Reasons" className="border-b border-border">
+        <ul aria-label="Reasons">
           {reasons.map((reason) => (
             <li className="grid items-baseline gap-x-4 gap-y-1 border-t border-border py-4 sm:grid-cols-[5.5rem_minmax(0,1fr)]" key={reason.code}>
               <span className={cn("text-sm", severityStyle[reason.severity].text)}>{severityStyle[reason.severity].label}</span>
@@ -252,8 +229,14 @@ function CheckView({ check }: { check: RecipientCheck }) {
           ))}
         </ul>
       ) : null}
-
-      <p className="text-sm text-mutedForeground">Checked {checkedAt(check.checkedAt)}</p>
+      <dl>
+        {facts.map((fact) => (
+          <div className="line" key={fact.label}>
+            <dt className="text-mutedForeground">{fact.label}</dt>
+            <dd className="text-lg">{fact.value}</dd>
+          </div>
+        ))}
+      </dl>
     </div>
   );
 }
@@ -278,12 +261,12 @@ function TokenNoticeView({ token, message, hint }: { token: TokenNotice; message
       {token.grade !== null && token.backingUsd !== null ? (
         <>
           <p className="text-sm text-mutedForeground">
-            The Svalin Index grades this token <span className={gradeTone[token.grade]}>{token.grade}</span> for liquidity. Its pools hold{" "}
-            {formatUsd(token.backingUsd)} of real backing.
+            Its pools hold {formatUsd(token.backingUsd)} of real backing, which is what the Svalin Index grades.
             {token.edition ? (
               <>
                 {" "}
-                From the edition of {checkedAt(token.edition.generatedAt)}, method <span className="font-mono text-xs">{token.edition.methodology}</span>.
+                From the edition of {checkedAt(token.edition.generatedAt)} ({ageLabel(token.edition.generatedAt)}), method{" "}
+                <span className="font-mono text-xs">{token.edition.methodology}</span>.
               </>
             ) : null}
           </p>

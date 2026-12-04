@@ -20,22 +20,15 @@ import { useProPass } from "@/components/pro-status";
 import { IndexDisc } from "@/components/seal";
 import { TokenTrend } from "@/components/token-trend";
 import { API_BASE_URL } from "@/lib/api";
+import { gradeTone } from "@/lib/grades";
 import { isRunning } from "@/lib/pro";
+import { ageLabel } from "@/lib/scan-labels";
 import { INDEX_COUNTS_FALLBACK, indexCounts } from "@/lib/seal";
 import { cn } from "@/lib/utils/cn";
 import { formatCompactUsd, formatPrice, formatUsd } from "@/lib/utils/formatting";
 
-export const gradeTone: Record<TokenGrade, string> = {
-  A: "text-riskLow",
-  B: "text-riskLow",
-  C: "text-riskMedium",
-  D: "text-riskHigh",
-  F: "text-riskHigh",
-};
-
 const GRADES: TokenGrade[] = ["A", "B", "C", "D", "F"];
-const FILTERS: ("All" | TokenGrade)[] = ["All", ...GRADES];
-const PAGE = 50;
+const PAGE = 25;
 /** The table's columns: the heading row and every token row share this one definition. */
 const COLUMNS = "lg:grid-cols-[minmax(0,1fr)_3.5rem_6rem_8.5rem_6rem_5rem_5.5rem_7.5rem]";
 
@@ -48,11 +41,10 @@ function editionTime(generatedAt: string) {
 }
 
 /**
- * The latest Svalin Index edition, loaded from the API. The page gives the opening words and the story;
- * this draws every token as a dot and adds the summary and the table.
- * The edition is rebuilt every few hours, so the page is static and the numbers are current.
+ * The latest Svalin Index edition, loaded from the API: every token as a dot beside the page's opening
+ * words, then the table. The edition is rebuilt every few hours, so the page is static and the numbers are current.
  */
-export function TokenIndex({ intro, story }: { intro: ReactNode; story: ReactNode }) {
+export function TokenIndex({ children }: { children: ReactNode }) {
   const [index, setIndex] = useState<NearTokenIndex | null>(null);
   const [failed, setFailed] = useState(false);
 
@@ -70,60 +62,45 @@ export function TokenIndex({ intro, story }: { intro: ReactNode; story: ReactNod
     return () => controller.abort();
   }, []);
 
+  const counts = index ? indexCounts(index.counts) : INDEX_COUNTS_FALLBACK;
+
   return (
-    <div className="grid gap-16 lg:gap-24">
+    <div className="grid gap-12 lg:gap-16">
       <section className="grid4 items-center">
         <div className="grid content-start gap-6 lg:col-span-2">
-          {intro}
+          {children}
           {index ? (
             <EditionLine index={index} />
           ) : (
             <p className="text-sm text-mutedForeground">{failed ? "The index could not be loaded. Refresh to try again." : "Loading the latest edition…"}</p>
           )}
         </div>
-        <div className="w-full max-w-[min(100%,58vh)] lg:col-span-2 lg:justify-self-center">
-          <IndexDisc counts={index ? indexCounts(index.counts) : INDEX_COUNTS_FALLBACK} />
-        </div>
+        <figure className="half-seal">
+          <IndexDisc counts={counts} />
+          <figcaption className="mx-auto mt-4 max-w-[26em] text-center text-sm text-mutedForeground">
+            Each dot is one token. The {counts.passing.toLocaleString("en-US")} in the middle can take a $1,000 sale and lose a quarter or less.
+          </figcaption>
+        </figure>
       </section>
 
-      {index ? (
-        <>
-          <Summary index={index} />
-          <section className="grid4">
-            {story}
-            <LoudestClaim rows={index.rows} />
-          </section>
-          <section className="grid gap-6">
-            <div className="grid gap-3">
-              <h2 className="title">All graded tokens</h2>
-              <p className="max-w-[50em] text-mutedForeground">
-                Sorted by real backing. Market cap is the quoted price times total supply. An amber top-10 share means ten wallets outside pools, bridges and NEAR Intents hold{" "}
-                {CONCENTRATION_FLAG_PCT}% or more. Open a token to see its exit prices: what selling it would actually fetch.
-              </p>
-            </div>
-            <TokenTable edition={index} notes={index.notes ?? {}} rows={index.rows} />
-          </section>
-        </>
-      ) : (
-        <section className="grid4">{story}</section>
-      )}
+      {index ? <TokenTable index={index} /> : null}
     </div>
   );
 }
 
 function EditionLine({ index }: { index: NearTokenIndex }) {
   return (
-    <p className="text-sm text-mutedForeground">
-      Edition of {editionTime(index.generatedAt)} UTC, {ageLabel(index.generatedAt)}, method <span className="font-mono text-xs">{index.methodology}</span>. A new one comes every few hours.
+    <p className="max-w-[44em] text-sm text-mutedForeground">
+      This edition was built {ageLabel(index.generatedAt)}, on {editionTime(index.generatedAt)} UTC.
       {index.provenance?.priceSource === "intear-near"
-        ? " Rhea Finance's price list cannot be read for now, so its tokens are priced by Intear and by their pools on NEAR."
+        ? " Rhea Finance’s price list cannot be read for now, so prices come from Intear and from the pools on NEAR."
         : null}
       {index.provenance ? (
         <>
           {" "}
-          Each edition is saved with the data behind it, so you can{" "}
+          It is saved with its data, so you can{" "}
           <a className="link text-foreground" href="https://github.com/noobshole/svalin-index#dont-trust-it-verify-it" rel="noreferrer" target="_blank">
-            check it yourself
+            recompute it yourself
           </a>
           .
         </>
@@ -132,66 +109,9 @@ function EditionLine({ index }: { index: NearTokenIndex }) {
   );
 }
 
-function Summary({ index }: { index: NearTokenIndex }) {
-  const total = index.rows.length;
-  const noBacking = index.rows.filter((row) => row[3] === 0).length;
-  const stats = [
-    { label: "NEAR tokens graded", value: total.toLocaleString("en-US"), sub: "every token Rhea Finance prices" },
-    { label: "Grade F", value: `${Math.round((index.counts.F / total) * 100)}%`, sub: `${index.counts.F.toLocaleString("en-US")} tokens under $3K of real backing` },
-    { label: "No real money at all", value: noBacking.toLocaleString("en-US"), sub: "a quoted price nobody can sell at" },
-    {
-      label: "Grade C or better",
-      value: (index.counts.A + index.counts.B + index.counts.C).toLocaleString("en-US"),
-      sub: "a $1,000 sale loses under 5%",
-    },
-  ];
-
-  return (
-    <section className="grid gap-6">
-      <dl className="grid grid-cols-2 gap-x-[var(--gap)] gap-y-1 lg:grid-cols-4">
-        {stats.map((stat) => (
-          <div className="row-span-3 grid grid-rows-subgrid border-t-2 border-foreground pt-3" key={stat.label}>
-            <dt>{stat.label}</dt>
-            <dd className="title">{stat.value}</dd>
-            <dd className="pb-5 text-sm text-mutedForeground lg:pb-0">{stat.sub}</dd>
-          </div>
-        ))}
-      </dl>
-      <p className="flex flex-wrap gap-x-8 gap-y-1">
-        {GRADES.map((grade) => (
-          <span key={grade}>
-            <span className={gradeTone[grade]}>{grade}</span> {index.counts[grade].toLocaleString("en-US")}
-          </span>
-        ))}
-      </p>
-    </section>
-  );
-}
-
-/** The token whose quoted price implies the largest market cap with no real money behind it. */
-function LoudestClaim({ rows }: { rows: RatedTokenRow[] }) {
-  const claim = rows.filter((row) => row[3] === 0 && row[5] !== null).sort((left, right) => (right[5] ?? 0) - (left[5] ?? 0))[0];
-  if (!claim) return null;
-  return (
-    <div className="grid content-start gap-4 lg:col-span-2">
-      <h2 className="title">The loudest claim in this edition</h2>
-      <p className="break-all">{claim[0]}</p>
-      <dl className="border-b border-border">
-        <div className="line">
-          <dt className="text-mutedForeground">Claimed market cap</dt>
-          <dd className="text-lg">{formatCompactUsd(claim[5] ?? 0)}</dd>
-        </div>
-        <div className="line">
-          <dt className="text-mutedForeground">Real backing</dt>
-          <dd className="text-lg">none</dd>
-        </div>
-      </dl>
-      <p className="text-sm text-mutedForeground">Quoted at {formatPrice(claim[2])} per token. Graded F, because nobody can sell it at that price.</p>
-    </div>
-  );
-}
-
-function TokenTable({ rows, notes, edition }: { rows: RatedTokenRow[]; notes: Notes; edition: Edition }) {
+function TokenTable({ index }: { index: NearTokenIndex }) {
+  const { rows } = index;
+  const notes: Notes = index.notes ?? {};
   // Rendered only in the browser, once the edition has loaded, so the URL can be read directly.
   // The scanner links here with ?q=<contract> when someone scans a token instead of a wallet.
   const [linked] = useState(() => new URLSearchParams(window.location.search).get("q") ?? "");
@@ -216,11 +136,15 @@ function TokenTable({ rows, notes, edition }: { rows: RatedTokenRow[]; notes: No
   }, [rows, query, grade]);
 
   return (
-    <div className="grid scroll-mt-8 gap-6" ref={table}>
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+    <section className="grid scroll-mt-8 gap-6" ref={table}>
+      <div className="grid gap-2">
+        <h2 className="title">Every token, by real backing</h2>
+        <p className="text-mutedForeground">Open one to see what selling it would bring in.</p>
+      </div>
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <input
           aria-label="Search tokens"
-          className="field sm:max-w-md"
+          className="field lg:max-w-md"
           onChange={(event) => {
             setQuery(event.target.value);
             setShown(PAGE);
@@ -228,11 +152,11 @@ function TokenTable({ rows, notes, edition }: { rows: RatedTokenRow[]; notes: No
           placeholder="Search a token or contract"
           value={query}
         />
-        <div aria-label="Filter by grade" className="flex items-center gap-x-5 pb-2" role="group">
-          {FILTERS.map((option) => (
+        <div aria-label="Filter by grade" className="flex flex-wrap items-baseline gap-x-4 gap-y-1 sm:gap-x-6 lg:pb-2" role="group">
+          {(["All", ...GRADES] as const).map((option) => (
             <button
               aria-pressed={grade === option}
-              className={cn(grade === option ? "underline underline-offset-4" : "text-mutedForeground hover:text-foreground")}
+              className={cn("border-b-2 pb-0.5", grade === option ? "border-foreground" : "border-transparent hover:border-border")}
               key={option}
               onClick={() => {
                 setGrade(option);
@@ -240,13 +164,18 @@ function TokenTable({ rows, notes, edition }: { rows: RatedTokenRow[]; notes: No
               }}
               type="button"
             >
-              {option}
+              <span className={option === "All" ? undefined : gradeTone[option]}>{option}</span>{" "}
+              <span className="text-sm tabular-nums text-mutedForeground">{(option === "All" ? rows.length : index.counts[option]).toLocaleString("en-US")}</span>
             </button>
           ))}
         </div>
       </div>
 
       <div className="border-b border-border tabular-nums">
+        <div className="flex justify-between border-b-2 border-foreground pb-2 text-sm lg:hidden">
+          <span>Token</span>
+          <span>Grade and real backing</span>
+        </div>
         <div className={cn("hidden gap-x-4 border-b-2 border-foreground pb-2 text-sm lg:grid", COLUMNS)}>
           <span>Token</span>
           <span>Grade</span>
@@ -275,8 +204,8 @@ function TokenTable({ rows, notes, edition }: { rows: RatedTokenRow[]; notes: No
                 }}
                 open={contract === linked}
               >
-                <summary className={cn("grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-1 py-3 lg:items-center", COLUMNS)}>
-                  <div className="min-w-0">
+                <summary className={cn("grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 py-3 lg:items-center", COLUMNS)}>
+                  <div className="row-span-2 min-w-0 lg:row-span-1">
                     <p className="flex items-center gap-1.5">
                       <span className="truncate">{symbol}</span>
                       {note?.selfDeclaredTest ? (
@@ -288,16 +217,16 @@ function TokenTable({ rows, notes, edition }: { rows: RatedTokenRow[]; notes: No
                     </p>
                     <p className="truncate text-xs text-mutedForeground">{contract}</p>
                   </div>
-                  <span className={cn("text-lg lg:text-base", gradeTone[rowGrade])}>{rowGrade}</span>
-                  <Cell label="Price" value={formatPrice(priceUsd)} />
-                  <Cell label="Market cap" more value={marketCap === null ? "—" : formatCompactUsd(marketCap)} />
-                  <Cell label="Real backing" value={backingUsd > 0 ? formatCompactUsd(backingUsd) : "none"} />
-                  <Cell flagged={flagged} label="Top 10 own" more value={top10 === null ? "—" : `${top10.toFixed(top10 < 10 ? 1 : 0)}%`} />
+                  <span className={cn("text-right text-lg leading-snug lg:text-left lg:text-base", gradeTone[rowGrade])}>{rowGrade}</span>
+                  <Cell value={formatPrice(priceUsd)} />
+                  <Cell value={marketCap === null ? "—" : formatCompactUsd(marketCap)} />
+                  <Cell onPhone value={backingUsd > 0 ? formatCompactUsd(backingUsd) : "none"} />
+                  <Cell flagged={flagged} value={top10 === null ? "—" : `${top10.toFixed(top10 < 10 ? 1 : 0)}%`} />
                   {/* Editions before 4 Nov 2026 record 0 when the count could not be read: unknown, not nobody. */}
-                  <Cell label="Holders" more value={!holders ? "—" : `${holders.toLocaleString("en-US")}${note?.holdersAtLeast ? "+" : ""}`} />
-                  <Cell label="$10K sale fetches" more value={backingUsd > 0 ? formatUsd(saleProceeds(backingUsd, 10_000)) : "nothing"} />
+                  <Cell value={!holders ? "—" : `${holders.toLocaleString("en-US")}${note?.holdersAtLeast ? "+" : ""}`} />
+                  <Cell value={backingUsd > 0 ? formatUsd(saleProceeds(backingUsd, 10_000)) : "nothing"} />
                 </summary>
-                <ExitPanel edition={edition} note={note} row={row} symbolOf={(other) => symbols.get(other)} trend={opened.has(contract)} />
+                <ExitPanel edition={index} note={note} row={row} symbolOf={(other) => symbols.get(other)} trend={opened.has(contract)} />
               </details>
             );
           })
@@ -309,19 +238,19 @@ function TokenTable({ rows, notes, edition }: { rows: RatedTokenRow[]; notes: No
           Show more ({(filtered.length - shown).toLocaleString("en-US")} left)
         </button>
       ) : null}
-    </div>
+    </section>
   );
 }
 
-/** One figure in a token's row. On a phone, `more` figures move into the opened row to keep the list short. */
-function Cell({ label, value, flagged = false, more = false }: { label: string; value: string; flagged?: boolean; more?: boolean }) {
+/** One figure in a token's row. A phone shows only the grade and the real backing; the rest is in the opened row. */
+function Cell({ value, flagged = false, onPhone = false }: { value: string; flagged?: boolean; onPhone?: boolean }) {
   return (
-    <p className={cn("col-span-2 justify-between whitespace-nowrap text-sm lg:col-span-1 lg:block lg:text-right", more ? "hidden" : "flex", flagged && "text-riskMedium")}>
-      <span className="text-mutedForeground lg:hidden">{label}</span>
-      <span title={flagged ? `Ten wallets hold ${CONCENTRATION_FLAG_PCT}% or more of the supply` : undefined}>
-        {value}
-        {flagged ? <span className="sr-only"> (flagged)</span> : null}
-      </span>
+    <p
+      className={cn("whitespace-nowrap text-right text-sm lg:block", !onPhone && "hidden", flagged && "text-riskMedium")}
+      title={flagged ? `Ten wallets hold ${CONCENTRATION_FLAG_PCT}% or more of the supply` : undefined}
+    >
+      {value}
+      {flagged ? <span className="sr-only"> (flagged)</span> : null}
     </p>
   );
 }
@@ -371,6 +300,10 @@ function ExitPanel({
       ) : null}
       <TokenAbout note={note} symbol={symbol} symbolOf={symbolOf} />
       <dl className="border-b border-border lg:hidden">
+        <div className="line">
+          <dt className="text-mutedForeground">Price</dt>
+          <dd>{formatPrice(priceUsd)}</dd>
+        </div>
         <div className="line">
           <dt className="text-mutedForeground">Market cap</dt>
           <dd>{marketCap === null ? "—" : formatCompactUsd(marketCap)}</dd>
@@ -471,14 +404,6 @@ function OwnSaleSize({ backingUsd, priceUsd }: { backingUsd: number; priceUsd: n
       ) : null}
     </div>
   );
-}
-
-/** "12 minutes ago", "3 hours ago": how old the edition is, so a stale one is obvious. */
-function ageLabel(generatedAt: string) {
-  const minutes = Math.max(0, Math.round((Date.now() - Date.parse(generatedAt)) / 60_000));
-  if (minutes < 60) return `${minutes} minute${minutes === 1 ? "" : "s"} ago`;
-  const hours = Math.round(minutes / 60);
-  return `${hours} hour${hours === 1 ? "" : "s"} ago`;
 }
 
 function lossLabel(loss: number) {

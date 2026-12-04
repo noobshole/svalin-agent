@@ -18,7 +18,6 @@ export default function DocsPage() {
         ["promises", "What you can count on"],
         ["ways", "Ways to use it"],
         ["chains", "Chains and data"],
-        ["next", "Where to go next"],
       ]}
       lede="Svalin rates wallets, tokens and payments on NEAR and Solana. These pages explain what it checks and how to use it on the website, over HTTP or inside an AI agent."
       path="/docs"
@@ -93,11 +92,11 @@ export default function DocsPage() {
       <ul>
         <li>
           On the website, you can <Link href="/scan">scan</Link> 10 addresses a day for free and browse the <Link href="/ratings">Index</Link>, with no account
-          and nothing to connect. A scan tells you whether an address is safe to pay and how risky the money it holds is.
+          and nothing to connect. A scan gives allow, caution or block for paying an address, with the reasons, and grades the money it holds.
         </li>
         <li>
-          Over HTTP, the <Link href="/docs/routes">routes</Link> return plain JSON and are <Link href="/docs/paying">paid per call</Link> in USDC over x402, with
-          no account.
+          Over HTTP, the <Link href="/docs/routes">routes</Link> return plain JSON. Some are free, as the <Link href="/docs/quick-start">quick start</Link> shows, and the
+          rest are <Link href="/docs/paying">paid per call</Link> in USDC over x402.
         </li>
         <li>
           In an AI agent, the <Link href="/docs/mcp">MCP server</Link> gives Claude, Cursor or any MCP client the same checks as tools, with spend limits.
@@ -109,22 +108,9 @@ export default function DocsPage() {
 
       <h2 id="chains">Chains and data</h2>
       <p>
-        Svalin covers Solana and NEAR, for wallets and payments. The Svalin Index grades NEAR tokens today; Solana tokens are planned for early 2027. The data
-        comes from Helius for Solana, and from FastNEAR and Rhea Finance (formerly Ref Finance) for NEAR.
+        Svalin checks wallets and payments on Solana and NEAR. The Svalin Index grades NEAR tokens, and Solana tokens are planned for early 2027. The data
+        comes from Helius for Solana, and from FastNEAR, Intear and Rhea Finance (formerly Ref Finance) for NEAR.
       </p>
-
-      <h2 id="next">Where to go next</h2>
-      <ul>
-        <li>
-          <Link href="/docs/quick-start">Quick start</Link>: your first answer from the API, free.
-        </li>
-        <li>
-          <Link href="/docs/mcp">MCP server</Link>: connect Svalin to an AI agent.
-        </li>
-        <li>
-          <Link href="/whitepaper">Whitepaper</Link>: the full design and how each part fits together.
-        </li>
-      </ul>
     </DocPage>
   );
 }

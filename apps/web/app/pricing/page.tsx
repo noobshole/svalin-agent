@@ -28,7 +28,7 @@ export default async function PricingPage() {
           <p className="lede">Scanning is free to try. People can buy a monthly pass, and agents pay per call.</p>
         </header>
         <div className="grid gap-y-10 lg:col-span-3 lg:grid-cols-3 lg:gap-x-[var(--gap)] lg:gap-y-3">
-          <Plan link={{ href: "/scan", label: "Scan an address" }} name="Free" price="$0">
+          <Plan link={{ href: "/scan", label: "Scan an address" }} name="Free" note="no account" price="$0">
             <li>10 scans a day</li>
             <li>Every warning shown</li>
             <li>The Svalin Index</li>
@@ -39,9 +39,7 @@ export default async function PricingPage() {
             <li>The look-alike check against wallets you paid</li>
           </Plan>
           <Plan link={{ href: "/docs", label: "Read the docs" }} name="For agents" note={`or ${businessPrice} a month for 200,000 calls`} price={`${callPrice} a call`}>
-            <li>
-              {callPrice} a call, or {briefPrice} for the written brief
-            </li>
+            <li>{briefPrice} for the written brief</li>
             <li>Paid in USDC over x402, no account</li>
             <li>A call that fails is never charged</li>
           </Plan>
@@ -71,7 +69,7 @@ export default async function PricingPage() {
             Every scan shows every warning, with or without a pass. Svalin never puts “don’t pay this address” behind a paywall.
           </Answer>
         </div>
-        <div className="order-1 lg:order-none lg:col-span-2">
+        <div className="order-1 scroll-mt-8 lg:order-none lg:col-span-2" id="checkout">
           <ProCheckout />
         </div>
       </section>

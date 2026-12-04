@@ -37,11 +37,7 @@ const STATUSES: { status: string; codes: string[]; meaning: ReactNode }[] = [
   {
     status: "503",
     codes: ["upstream_rate_limited", "payments_not_configured", "facilitator_unavailable", "keys_unavailable", "checkout_busy", "index_unavailable", "trial_not_started"],
-    meaning: (
-      <>
-        A service is busy or not available. Try again shortly. <code>trial_not_started</code> means the Index’s v2 trial has not begun yet. It starts on 1 December 2026 (UTC).
-      </>
-    ),
+    meaning: "A service is busy or not available. Try again shortly.",
   },
 ];
 
@@ -79,14 +75,14 @@ export default function ErrorsPage() {
             {STATUSES.map((row) => (
               <tr key={row.status}>
                 <td>{row.status}</td>
-                <td data-label="Code">
+                <td className={row.codes.length === 0 ? "max-sm:!hidden" : undefined}>
                   {row.codes.map((code) => (
-                    <code className="block" key={code}>
+                    <code className="block max-sm:mr-3 max-sm:inline-block" key={code}>
                       {code}
                     </code>
                   ))}
                 </td>
-                <td data-label="Meaning">{row.meaning}</td>
+                <td>{row.meaning}</td>
               </tr>
             ))}
           </tbody>

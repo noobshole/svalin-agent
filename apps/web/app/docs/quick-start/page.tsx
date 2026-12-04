@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { Curl } from "@/components/curl";
 import { DocPage } from "@/components/doc-page";
-import { API_BASE_URL } from "@/lib/api";
 
 export const metadata: Metadata = {
   title: "Quick start — Svalin docs",
@@ -55,7 +55,7 @@ export default function QuickStartPage() {
         Routes that take an address accept a Solana address or a NEAR account ID such as <code>alice.near</code>.
       </p>
       <pre>
-        <code>{`curl ${API_BASE_URL}/v1/demo/risk/root.near`}</code>
+        <Curl path="/v1/demo/risk/root.near" />
       </pre>
 
       <h2 id="read">Read the answer</h2>
@@ -82,9 +82,9 @@ export default function QuickStartPage() {
       </p>
 
       <h2 id="check">Check an address</h2>
-      <p>Before paying someone, ask whether the address is safe to pay:</p>
+      <p>Before paying someone, check the address. The answer is allow, caution or block, with the reasons:</p>
       <pre>
-        <code>{`curl ${API_BASE_URL}/v1/demo/check/intent5.near`}</code>
+        <Curl path="/v1/demo/check/intent5.near" />
       </pre>
       <p>This name is made to look like the real intents.near, so the check says block:</p>
       <pre>

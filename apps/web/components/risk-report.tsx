@@ -10,13 +10,6 @@ export function checkedAt(iso: string) {
 }
 
 /* Colour only carries meaning here: the grade and finding severity. */
-export const gradeText: Record<RiskGrade, string> = {
-  A: "text-riskLow",
-  B: "text-riskLow",
-  C: "text-riskMedium",
-  D: "text-riskHigh",
-  F: "text-riskHigh",
-};
 const gradeFill: Record<RiskGrade, string> = {
   A: "bg-riskLow",
   B: "bg-riskLow",
@@ -45,16 +38,15 @@ function exposureSlices(metrics: RiskReport["metrics"]) {
 /** The sentence that goes with a grade. */
 export function gradeSentence(report: RiskReport) {
   const { level, score } = report;
-  if (!level || score === null) return "Not graded, because nothing it holds has a price.";
+  if (!level || score === null) return "Not graded, because nothing it holds has a price. A new wallet and a mistyped address both look like this.";
   return `Risk score ${score} out of 100, which is ${level}.`;
 }
 
-/** 0 (safest) to 100 (riskiest), with ticks at the grade boundaries. Empty when the wallet is not rated. */
-function ScoreBar({ report }: { report: RiskReport }) {
-  const { grade, score } = report;
+/** 0 (safest) to 100 (riskiest), with ticks at the grade boundaries. */
+function ScoreBar({ grade, score }: { grade: RiskGrade; score: number }) {
   return (
-    <div aria-label={score === null ? "Not rated" : `Risk score ${score} out of 100`} className="relative h-2 bg-surface2" role="img">
-      {grade && score !== null ? <div className={cn("h-full", gradeFill[grade])} style={{ width: `${Math.max(score, 2)}%` }} /> : null}
+    <div aria-label={`Risk score ${score} out of 100`} className="relative h-2 bg-surface2" role="img">
+      <div className={cn("h-full", gradeFill[grade])} style={{ width: `${Math.max(score, 2)}%` }} />
       {[20, 40, 60, 80].map((tick) => (
         <span className="absolute top-0 h-full w-0.5 bg-background" key={tick} style={{ left: `${tick}%` }} />
       ))}
@@ -98,8 +90,12 @@ function LockedStep() {
 
 /** The report's figures, exposure and findings. The page around it shows the seal and the address. */
 export function RiskReportView({ report }: { report: RiskReport }) {
-  const { metrics } = report;
+  const { metrics, grade, score } = report;
   const unpriced = metrics.unpricedAssetCount;
+  const rated = grade !== null && score !== null;
+  // A wallet that is not graded has no figures to show, and the line under the heading already says why.
+  const findings = rated ? report.findings : report.findings.filter((finding) => finding.id !== "small-portfolio");
+  const held = exposureSlices(metrics).filter((slice) => slice.value >= 0.05);
   const stats = [
     { label: "Value", value: formatUsd(metrics.totalValueUsd) },
     ...(typeof metrics.exitValueUsd === "number" && typeof metrics.exitLossPct === "number"
@@ -116,7 +112,6 @@ export function RiskReportView({ report }: { report: RiskReport }) {
       value: metrics.largestVolatilePosition ? formatPct(metrics.largestVolatilePosition.pct) : "None",
       sub: metrics.largestVolatilePosition?.symbol,
     },
-    { label: "Spread", value: `Like ${metrics.effectivePositions.toFixed(1)} equal holdings` },
     {
       label: "Data coverage",
       value: `${report.dataCoverage}%`,
@@ -124,60 +119,62 @@ export function RiskReportView({ report }: { report: RiskReport }) {
     },
   ];
 
+  if (!rated && findings.length === 0 && report.dataSource !== "mock") return null;
+
   return (
     <div className="grid gap-12">
       {report.dataSource === "mock" ? <p className="notice text-sm text-riskMedium">This copy of the API runs on sample data, so the numbers are made up.</p> : null}
 
-      <ScoreBar report={report} />
+      {rated ? (
+        <>
+          <ScoreBar grade={grade} score={score} />
 
-      <dl className="border-b border-border">
-        {stats.map((stat) => (
-          <div className="line" key={stat.label}>
-            <dt className="text-mutedForeground">{stat.label}</dt>
-            <dd>
-              <span className="text-lg">{stat.value}</span>
-              {stat.sub ? <span className="block text-sm text-mutedForeground [overflow-wrap:anywhere]">{stat.sub}</span> : null}
-            </dd>
-          </div>
-        ))}
-      </dl>
+          <dl className="border-b border-border">
+            {stats.map((stat) => (
+              <div className="line" key={stat.label}>
+                <dt className="text-mutedForeground">{stat.label}</dt>
+                <dd>
+                  <span className="text-lg">{stat.value}</span>
+                  {stat.sub ? <span className="block text-sm text-mutedForeground [overflow-wrap:anywhere]">{stat.sub}</span> : null}
+                </dd>
+              </div>
+            ))}
+          </dl>
 
-      <section className="grid gap-4">
-        <h3 className="text-2xl font-light">What it holds</h3>
-        <div className="flex h-3 gap-0.5 bg-surface2">
-          {exposureSlices(metrics).map((slice) =>
-            slice.value > 0 ? <div className={slice.tone} key={slice.label} style={{ width: `${slice.value}%` }} title={`${slice.label} ${formatPct(slice.value)}`} /> : null,
-          )}
-        </div>
-        <ul className="grid gap-x-[var(--gap)] sm:grid-cols-2">
-          {exposureSlices(metrics).map((slice) => (
-            <li className="line !grid-cols-[auto_minmax(0,1fr)_auto] !gap-x-2" key={slice.label}>
-              <span aria-hidden="true" className={cn("h-2.5 w-2.5 self-center", slice.tone)} />
-              <span className="text-mutedForeground">{slice.label}</span>
-              <span>{formatPct(slice.value)}</span>
-            </li>
-          ))}
-        </ul>
-      </section>
+          <section className="grid gap-4">
+            <h3 className="text-2xl font-light">What it holds</h3>
+            <div className="flex h-3 gap-0.5 bg-surface2">
+              {held.map((slice) => (
+                <div className={slice.tone} key={slice.label} style={{ width: `${slice.value}%` }} title={`${slice.label} ${formatPct(slice.value)}`} />
+              ))}
+            </div>
+            <ul className="grid gap-x-[var(--gap)] sm:grid-cols-2">
+              {held.map((slice) => (
+                <li className="line !grid-cols-[auto_minmax(0,1fr)_auto] !gap-x-2" key={slice.label}>
+                  <span aria-hidden="true" className={cn("h-2.5 w-2.5 self-center", slice.tone)} />
+                  <span className="text-mutedForeground">{slice.label}</span>
+                  <span>{formatPct(slice.value)}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        </>
+      ) : null}
 
-      <section className="grid gap-4">
-        <h3 className="text-2xl font-light">
-          Findings <span className="dim">{report.findings.length}</span>
-        </h3>
-        {report.findings.length === 0 ? (
-          <p className="text-mutedForeground">Nothing to flag.</p>
-        ) : (
+      {findings.length > 0 ? (
+        <section className="grid gap-4">
+          <h3 className="text-2xl font-light">
+            Findings <span className="dim">{findings.length}</span>
+          </h3>
           <div className="border-b border-border">
-            {report.findings.map((finding) => (
+            {findings.map((finding) => (
               <FindingRow finding={finding} key={finding.id} />
             ))}
           </div>
-        )}
-      </section>
-
-      <p className="text-sm text-mutedForeground">
-        Checked {checkedAt(report.generatedAt)}. Svalin only reads public data and never moves funds. This is not financial advice.
-      </p>
+        </section>
+      ) : rated ? (
+        <p className="text-mutedForeground">Nothing to flag.</p>
+      ) : null}
     </div>
   );
 }

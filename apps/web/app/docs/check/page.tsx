@@ -40,13 +40,13 @@ export default function CheckDocsPage() {
 
       <h2 id="lookalikes">How look-alikes are caught</h2>
       <p>
-        A look-alike copies something you trust, such as <code>intent5.near</code> for <code>intents.near</code>. The check compares what it is given with two
-        things: the payer’s recent payments, and a short list of well-known NEAR accounts.
+        A look-alike copies something you trust, such as <code>intent5.near</code> for <code>intents.near</code>. The check compares what it is given with
+        the payer’s recent payments and with a short list of well-known NEAR accounts.
       </p>
       <ul>
-        <li>The same first and last four characters as an address the payer paid, but a different address: block.</li>
-        <li>A NEAR name that reads the same once 0 and o, 1 and l, 5 and s, rn and m, and dashes and dots are set aside: block.</li>
-        <li>A NEAR name one letter away: caution.</li>
+        <li>An address with the same first and last four characters as one the payer paid gets a block.</li>
+        <li>So does a NEAR name that reads the same once 0 and o, 1 and l, 5 and s, rn and m, and dashes and dots are set aside.</li>
+        <li>A NEAR name one letter away gets a caution.</li>
       </ul>
 
       <h2 id="free-paid">Free and paid checks</h2>

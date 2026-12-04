@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 
 import { DocPage } from "@/components/doc-page";
 
@@ -31,9 +32,13 @@ export default function McpPage() {
 
       <h2 id="guard">The payment guard</h2>
       <p>
-        It protects an agent paying <em>any</em> x402 service. Before paying, the agent calls <code>svalin_check_x402_payment</code>: it asks the
-        service for its price without paying and blocks a payee or price that changed since the service was first seen, a token that is not USDC, or
-        an inflated price, and runs Svalin’s check on the payee.
+        The guard works with any wallet an agent pays from. Before paying an x402 service, the agent calls <code>svalin_check_x402_payment</code>, which asks
+        the service for its price without paying. It blocks a payee or price that changed since the service was first seen, a token that is not USDC, or an
+        inflated price, and runs Svalin’s check on a payee on Solana or NEAR.
+      </p>
+      <p>
+        The guard needs no wallet of its own and never signs. The wallet does not wait for its answer, so the agent’s instructions have to say to ask first. A{" "}
+        <Link href="/docs/guard">Svalin Guard</Link> vault is different, because it runs its checks itself before any money moves.
       </p>
 
       <h2 id="names">Token names are data</h2>

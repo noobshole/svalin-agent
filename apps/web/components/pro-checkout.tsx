@@ -147,7 +147,7 @@ export function ProCheckout() {
   const testMode = (chain === "solana" ? offer.solana : offer.near)?.environment === "testnet";
 
   return (
-    <div className="grid scroll-mt-8 gap-6 border-t-2 border-foreground pt-3" id="checkout">
+    <div className="grid gap-6 border-t-2 border-foreground pt-3">
       {active && status?.until && !paying ? (
         <ActivePass days={proDaysLeft(status)} onRenew={startPaying} onRemove={removePass} status={status} code={code} />
       ) : (
