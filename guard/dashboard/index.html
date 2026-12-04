@@ -212,6 +212,14 @@
           </section>
         </main>
 
+        <!-- What the wallet is doing or why it did not, on whichever part of the page is open. -->
+        <div class="said" id="said" role="status" hidden>
+          <p id="said-text"></p>
+          <button type="button" id="said-close" aria-label="Close this message">
+            <svg aria-hidden="true" viewBox="0 0 16 16"><path d="M3.5 3.5l9 9m0-9l-9 9" fill="none" stroke="currentColor" stroke-width="1.5" /></svg>
+          </button>
+        </div>
+
         <footer class="foot">
           Read live from NEAR through FastNEAR's public RPC and transactions API. This page has no server, and your wallet's key never reaches it.
           <a class="link" href="https://svalin.noobshole.workers.dev/guard">About Svalin Guard</a>

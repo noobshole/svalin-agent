@@ -52,6 +52,7 @@
   const ACCOUNT = /^(?=.{2,64}$)(?:(?:[a-z\d]+[-_])*[a-z\d]+\.)*(?:[a-z\d]+[-_])*[a-z\d]+$/;
   const TX_HASH = /^[1-9A-HJ-NP-Za-km-z]{43,44}$/;
   const REFRESH_MS = 20_000;
+  const QUIET_CONNECT_MS = 20_000;
   /** How long a transaction may still gain events (a TEE check, a transfer callback). */
   const SETTLE_MS = 120_000;
   const PAGE = 200;
@@ -129,9 +130,9 @@
     return true;
   };
 
-  const state = { run: 0, vault: "", net: NETWORKS.testnet, token: null, status: null, genuine: null, held: [], cleared: [], pending: [], txs: new Map(), timer: 0, solanaBalance: null, device: null, knownPayees: new Set() };
+  const state = { run: 0, vault: "", net: NETWORKS.testnet, token: null, status: null, genuine: null, held: null, cleared: [], pending: [], txs: new Map(), timer: 0, solanaBalance: null, device: null, knownPayees: new Set() };
   /** The owner's or guardian's wallet, once connected; nothing about it is loaded before that. */
-  const wallet = { connector: null, account: "", busy: false, message: "", messagePlace: "wallet", confirmFreeze: false, confirmRevoke: false, forms: {}, open: new Set() };
+  const wallet = { connector: null, account: "", session: null, connecting: false, blocked: false, busy: false, confirmFreeze: false, confirmRevoke: false, forms: {}, open: new Set() };
   const WALLET_FLAG = "svalin-guard-wallet-connected";
   const $ = (id) => document.getElementById(id);
 
@@ -957,11 +958,57 @@
       wallet.connector = new NearConnector({ network: state.net.name, features: { signAndSendTransaction: true } });
       wallet.connector.on("wallet:signOut", () => {
         wallet.account = "";
+        wallet.session = null;
         renderWallet();
-        renderHeld(state.held, state.status);
       });
     }
-    return wallet.connector;
+    const connector = wallet.connector;
+    await connector.whenManifestLoaded;
+    // When its list of wallets does not load, the connector goes on with an empty one and forgets
+    // which wallet was connected. The next try starts over instead.
+    if (!connector.availableWallets.length) {
+      wallet.connector = null;
+      throw new Error("Failed to fetch the list of wallets");
+    }
+    return connector;
+  }
+
+  /** A wallet's own website opens in a pop-up. When the browser blocks it, only this page can tell. */
+  function watchPopups() {
+    const open = window.open.bind(window);
+    window.open = (url, target, features) => {
+      const opened = open(url, target, features);
+      // A window opened with "noopener" answers null even when it opened.
+      const blocked = !opened && !/noopener|noreferrer/.test(String(features ?? ""));
+      if (blocked) say(POPUP_BLOCKED);
+      else if (wallet.blocked) say("");
+      wallet.blocked = blocked;
+      return opened;
+    };
+  }
+
+  const OPENING = "Its window can take a few seconds to open.";
+  const POPUP_BLOCKED = "Your browser blocked the wallet's window. Allow pop-ups for this page in the address bar, then try again.";
+
+  /** Says something about the wallet, on whichever part of the page is open. */
+  function say(message) {
+    $("said-text").textContent = message;
+    $("said").hidden = !message;
+  }
+
+  /** Why the wallet did not do it, in plain words. */
+  function walletProblem(error) {
+    const text = String(error?.message ?? error);
+    if (wallet.blocked) return POPUP_BLOCKED;
+    if (/No accounts found|No wallet selected/.test(text)) {
+      wallet.account = "";
+      wallet.session = null;
+      remember(false);
+      return "Your wallet is signed out of this page. Connect it again, then try once more.";
+    }
+    if (/Failed to fetch|NetworkError|Load failed/i.test(text)) return "The wallet could not be loaded. Check your connection and any ad blocker, then try again.";
+    if (/^(Wallet closed|User (rejected|cancell?ed|closed)|Action was cancell?ed)/i.test(text)) return "The wallet was closed before you confirmed.";
+    return text;
   }
 
   function remember(on) {
@@ -974,19 +1021,39 @@
   }
 
   async function connectWallet({ quiet = false } = {}) {
+    if (wallet.connecting) return;
+    wallet.connecting = true;
+    wallet.blocked = false;
+    say("");
+    renderWallet();
+    let picked = false;
     try {
       const connector = await walletConnector();
-      const connected = quiet ? await connector.wallet() : await connector.connect();
-      const accounts = await connected.getAccounts();
+      let session;
+      if (quiet) {
+        // The button comes back when the wallet never answers.
+        session = await within(QUIET_CONNECT_MS, connector.wallet());
+      } else {
+        const walletId = await connector.selectWallet({ features: {} });
+        picked = true;
+        say(`Connecting your wallet. ${OPENING}`);
+        session = await connector.connect({ walletId });
+      }
+      const accounts = await within(QUIET_CONNECT_MS, session.getAccounts());
       wallet.account = String(accounts[0]?.accountId ?? "");
-      wallet.message = "";
+      wallet.session = wallet.account ? session : null;
       remember(Boolean(wallet.account));
+      say("");
     } catch (error) {
-      if (!quiet) wallet.message = `The wallet did not connect: ${error?.message ?? error}`;
+      // Someone who closed the list of wallets knows why none is connected.
+      const closedList = !picked && error?.message === "User rejected";
+      if (!quiet && !closedList) say(`Your wallet is not connected. ${walletProblem(error)}`);
     }
+    wallet.connecting = false;
     renderWallet();
-    if (state.status) renderHeld(state.held, state.status);
   }
+
+  const within = (ms, work) => Promise.race([work, new Promise((_, fail) => setTimeout(() => fail(new Error("The wallet did not answer.")), ms))]);
 
   async function disconnectWallet() {
     try {
@@ -996,9 +1063,10 @@
       // Already disconnected.
     }
     wallet.account = "";
+    wallet.session = null;
     remember(false);
+    say("");
     renderWallet();
-    if (state.status) renderHeld(state.held, state.status);
   }
 
   /** The connected account's role in this vault. */
@@ -1016,35 +1084,47 @@
    * the 1 yoctoNEAR the vault requires, which only a full-access key can attach; `execute` is open
    * to anyone and takes none.
    */
-  async function sign(method, args, what, { deposit = "1", done, place = "wallet", clear = [] } = {}) {
+  async function sign(method, args, what, { deposit = "1", done, clear = [] } = {}) {
     if (wallet.busy) return;
     wallet.busy = true;
     wallet.confirmFreeze = false;
     wallet.confirmRevoke = false;
-    wallet.messagePlace = place;
-    wallet.message = `Asking your wallet to ${what}…`;
+    wallet.blocked = false;
+    say(`Asking your wallet to ${what}. ${OPENING}`);
     renderWallet();
     try {
-      const connector = await walletConnector();
-      const connected = await connector.wallet();
-      const result = await connected.signAndSendTransaction({
+      const result = await (await walletSession()).signAndSendTransaction({
         receiverId: state.vault,
         actions: [{ type: "FunctionCall", params: { methodName: method, args, gas: "150000000000000", deposit } }],
       });
       const hash = result?.transaction?.hash ?? result?.transaction_outcome?.id;
       const failure = result?.status?.Failure;
-      wallet.message = failure
-        ? `The vault refused it: ${JSON.stringify(failure).slice(0, 200)}`
-        : `Sent${typeof hash === "string" && TX_HASH.test(hash) ? ` (${hash.slice(0, 8)}…)` : ""}. The page shows it within 20 seconds.`;
-      if (!failure && done) wallet.message = done(hash);
+      say(
+        failure
+          ? `The vault refused it: ${JSON.stringify(failure).slice(0, 200)}`
+          : done
+            ? done(hash)
+            : `Sent${typeof hash === "string" && TX_HASH.test(hash) ? ` (${hash.slice(0, 8)}…)` : ""}. The page shows it within 20 seconds.`,
+      );
       if (!failure) for (const key of clear) delete wallet.forms[key];
       refresh(state.run);
     } catch (error) {
-      wallet.message = `Not sent: ${error?.message ?? error}`;
+      const [text, problem] = [String(error?.message ?? error), walletProblem(error)];
+      // A wallet can report a failure of its own and still have sent it.
+      say(problem === text ? `Your wallet did not confirm it: ${text}` : `Nothing was sent. ${problem}`);
     } finally {
       wallet.busy = false;
       renderWallet();
     }
+  }
+
+  /**
+   * The connected wallet. The one from connecting is kept: looking it up again starts the wallet's
+   * code once more, and a browser only opens a pop-up for a few seconds after the click.
+   */
+  async function walletSession() {
+    if (!wallet.session) wallet.session = await (await walletConnector()).wallet();
+    return wallet.session;
   }
 
   /** Approve and reject buttons on a held payment, for the owner or guardian whose wallet is connected. */
@@ -1148,13 +1228,7 @@
     return node;
   }
 
-  function sayInChanges(message) {
-    wallet.messagePlace = "changes";
-    wallet.message = message;
-    renderWallet();
-  }
-
-  const proposeChange = (change, what, clear) => sign("propose", { change }, what, { place: "changes", clear });
+  const proposeChange = (change, what, clear) => sign("propose", { change }, what, { clear });
   const isAccount = (text) => ACCOUNT.test(text);
   const vaultDecimals = () => state.token?.decimals ?? 6;
 
@@ -1175,15 +1249,15 @@
     const save = () => {
       const limits = {};
       for (const [key, name] of fields) limits[name] = atomic(formValue(key, typed(status.limits[name], decimals)), decimals);
-      if (Object.values(limits).some((value) => value === null)) return sayInChanges("Each limit must be an amount in USDC.");
-      if (limits.new_payee > limits.per_payment || limits.per_payment > limits.daily) return sayInChanges("Someone new cannot get more than one payment, and one payment cannot be more than a day's limit.");
+      if (Object.values(limits).some((value) => value === null)) return say("Each limit must be an amount in USDC.");
+      if (limits.new_payee > limits.per_payment || limits.per_payment > limits.daily) return say("Someone new cannot get more than one payment, and one payment cannot be more than a day's limit.");
       const raised = fields.some(([, name]) => limits[name] > big(status.limits[name]));
       const unchanged = fields.every(([, name]) => limits[name] === big(status.limits[name]));
-      if (unchanged) return sayInChanges("Those are the limits already.");
+      if (unchanged) return say("Those are the limits already.");
       const sent = Object.fromEntries(fields.map(([, name]) => [name, limits[name].toString()]));
       const clear = fields.map(([key]) => key);
       if (raised) return proposeChange({ kind: "raise_limits", limits: sent }, "raise the limits", clear);
-      return sign("lower_limits", { limits: sent }, "lower the limits", { place: "changes", clear });
+      return sign("lower_limits", { limits: sent }, "lower the limits", { clear });
     };
     return changeSection(
       "limits",
@@ -1197,7 +1271,7 @@
   function payeeSection(wait) {
     const add = () => {
       const payee = formValue("payee");
-      if (!isAccount(payee) && !/^solana:[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(payee)) return sayInChanges("Give a NEAR account, or solana: and a Solana address.");
+      if (!isAccount(payee) && !/^solana:[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(payee)) return say("Give a NEAR account, or solana: and a Solana address.");
       return proposeChange({ kind: "add_payee", payee }, `trust ${payee}`, ["payee"]);
     };
     return changeSection(
@@ -1212,7 +1286,7 @@
   function agentSection(status, wait) {
     const replace = () => {
       const key = formValue("agentKey");
-      if (!/^ed25519:[1-9A-HJ-NP-Za-km-z]{43,44}$/.test(key)) return sayInChanges("Give the agent's public key: ed25519: and its letters and numbers.");
+      if (!/^ed25519:[1-9A-HJ-NP-Za-km-z]{43,44}$/.test(key)) return say("Give the agent's public key: ed25519: and its letters and numbers.");
       return proposeChange({ kind: "set_agent", key }, "set a new agent key", ["agentKey"]);
     };
     const remove = status.agent
@@ -1222,7 +1296,7 @@
             el(
               "div",
               { class: "actions" },
-              walletButton("Yes, remove it", () => sign("revoke_agent", {}, "remove the agent", { place: "changes" }), "danger"),
+              walletButton("Yes, remove it", () => sign("revoke_agent", {}, "remove the agent"), "danger"),
               walletButton("Keep it", () => ((wallet.confirmRevoke = false), renderWallet())),
             ),
           ]
@@ -1245,15 +1319,15 @@
     const startDays = String(Number(status.delays.recovery_ms) / DAY);
     const saveGuardian = () => {
       const guardian = formValue("guardian", status.guardian ?? "");
-      if (guardian && !isAccount(guardian)) return sayInChanges("Give a NEAR account, or leave it empty for no guardian.");
-      if (guardian === status.owner) return sayInChanges("The guardian must be someone other than the owner.");
-      if (guardian === (status.guardian ?? "")) return sayInChanges("That is the guardian already.");
+      if (guardian && !isAccount(guardian)) return say("Give a NEAR account, or leave it empty for no guardian.");
+      if (guardian === status.owner) return say("The guardian must be someone other than the owner.");
+      if (guardian === (status.guardian ?? "")) return say("That is the guardian already.");
       return proposeChange({ kind: "set_guardian", guardian: guardian || null }, "change the guardian", ["guardian"]);
     };
     const saveDelays = () => {
       const hours = Number(formValue("delayHours", startHours));
       const days = Number(formValue("delayDays", startDays));
-      if (!(hours >= 1) || !(days * 24 >= hours)) return sayInChanges("Riskier changes must wait at least 1 hour, and a recovery at least as long.");
+      if (!(hours >= 1) || !(days * 24 >= hours)) return say("Riskier changes must wait at least 1 hour, and a recovery at least as long.");
       return proposeChange({ kind: "set_delays", delays: { loosen_ms: Math.round(hours * HOUR), recovery_ms: Math.round(days * DAY) } }, "change the waiting times", ["delayHours", "delayDays"]);
     };
     return changeSection(
@@ -1287,18 +1361,18 @@
     const saveRules = () => {
       const min_grade = formValue("minGrade", buying.min_grade).toUpperCase();
       const max_age_days = Number(formValue("maxAge", String(buying.max_age_days)));
-      if (!["A", "B", "C", "D", "F"].includes(min_grade)) return sayInChanges("The lowest grade must be A, B, C, D or F.");
-      if (!Number.isInteger(max_age_days) || max_age_days < 0 || max_age_days > 7) return sayInChanges("An edition can be at most 7 days old.");
+      if (!["A", "B", "C", "D", "F"].includes(min_grade)) return say("The lowest grade must be A, B, C, D or F.");
+      if (!Number.isInteger(max_age_days) || max_age_days < 0 || max_age_days > 7) return say("An edition can be at most 7 days old.");
       return proposeChange({ kind: "set_buying", buying: { ...buying, min_grade, max_age_days } }, "change the buying rules", ["minGrade", "maxAge"]);
     };
     const addPool = async () => {
       const token = formValue("poolToken");
       const pool_id = Number(formValue("poolId"));
-      if (!isAccount(token) || !Number.isInteger(pool_id) || pool_id < 0) return sayInChanges("Give the token's account and the pool's number.");
+      if (!isAccount(token) || !Number.isInteger(pool_id) || pool_id < 0) return say("Give the token's account and the pool's number.");
       const decimals = await tokenDecimals(token);
-      if (decimals === null) return sayInChanges(`${token} could not be read on this network.`);
+      if (decimals === null) return say(`${token} could not be read on this network.`);
       const worst = atomic(formValue("poolPrice"), decimals);
-      if (worst === null || worst === 0n) return sayInChanges("Give the fewest tokens you accept for 1 USDC.");
+      if (worst === null || worst === 0n) return say("Give the fewest tokens you accept for 1 USDC.");
       const min_out_per_million = (worst * 1_000_000n) / 10n ** BigInt(vaultDecimals());
       const pools = [...buying.pools.filter((pool) => pool.token !== token || pool.pool_id !== pool_id), { token, pool_id, min_out_per_million: min_out_per_million.toString() }];
       return proposeChange({ kind: "set_buying", buying: { ...buying, pools } }, `approve pool ${pool_id} for ${token}`, ["poolToken", "poolId", "poolPrice"]);
@@ -1348,11 +1422,11 @@
     const start = async () => {
       const to = formValue("withdrawNearTo");
       const token = canSendTokens ? formValue("withdrawToken") : "";
-      if (!isAccount(to) || (token && !isAccount(token))) return sayInChanges("Give a NEAR account to send it to.");
+      if (!isAccount(to) || (token && !isAccount(token))) return say("Give a NEAR account to send it to.");
       const decimals = token ? await tokenDecimals(token) : vaultDecimals();
-      if (decimals === null) return sayInChanges(`${token} could not be read on this network.`);
+      if (decimals === null) return say(`${token} could not be read on this network.`);
       const amount = atomic(formValue("withdrawNearAmount"), decimals);
-      if (amount === null || amount === 0n) return sayInChanges("Give an amount above zero.");
+      if (amount === null || amount === 0n) return say("Give an amount above zero.");
       const clear = ["withdrawNearTo", "withdrawNearAmount", "withdrawToken"];
       if (token) return proposeChange({ kind: "withdraw_token", token, to, amount: amount.toString() }, `send ${token} out of the vault`, clear);
       return proposeChange({ kind: "withdraw", to, amount: amount.toString() }, "send USDC out of the vault", clear);
@@ -1378,9 +1452,9 @@
     const underWay = collectable || state.pending.some(([, pending]) => pending.change?.kind === "withdraw_solana");
     const start = () => {
       const to = formValue("withdrawSolanaTo");
-      if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(to)) return sayInChanges("Give a Solana address to send it to.");
+      if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(to)) return say("Give a Solana address to send it to.");
       const amount = atomic(formValue("withdrawSolanaAmount"), status.solana.decimals ?? 6);
-      if (amount === null || amount === 0n) return sayInChanges("Give an amount above zero.");
+      if (amount === null || amount === 0n) return say("Give an amount above zero.");
       return proposeChange({ kind: "withdraw_solana", to, amount: amount.toString() }, "send USDC out of the vault's Solana address", ["withdrawSolanaTo", "withdrawSolanaAmount"]);
     };
     return changeSection(
@@ -1451,9 +1525,9 @@
               "div",
               { class: "actions" },
               ready && canFinish(kind)
-                ? walletButton("Finish", () => sign("execute", { id }, `finish change #${id}`, { deposit: "0", place: "changes" }), "primary")
+                ? walletButton("Finish", () => sign("execute", { id }, `finish change #${id}`, { deposit: "0" }), "primary")
                 : null,
-              kind === "leave_guardian" && who !== "owner" ? null : walletButton("Cancel", () => sign("cancel", { id }, `cancel change #${id}`, { place: "changes" })),
+              kind === "leave_guardian" && who !== "owner" ? null : walletButton("Cancel", () => sign("cancel", { id }, `cancel change #${id}`)),
             ),
           );
         }),
@@ -1480,7 +1554,6 @@
     if (forms.contains(document.activeElement) && document.activeElement.tagName === "INPUT") return;
     forms.replaceChildren(
       ...(who === "owner" ? [limitsSection(status, wait), payeeSection(wait), agentSection(status, wait), guardianSection(status, wait), buyingSection(status, wait), withdrawSection(status, wait), solanaWithdrawSection(status, wait)].filter(Boolean) : []),
-      ...(wallet.message && wallet.messagePlace === "changes" ? [sub(wallet.message)] : []),
     );
   }
 
@@ -1734,6 +1807,7 @@
       renderCreate();
       return;
     }
+    wallet.blocked = false;
     runSetup(async () => {
       createStep("wallet");
       // One round of reads, so the wallet opens soon after the click.
@@ -1754,13 +1828,15 @@
       await devicePut(SETUP_RECORD, record);
       create.record = record;
       create.onChain = false;
-      const connector = await walletConnector();
-      const connected = await connector.wallet();
       refusedBy(
-        await connected.signAndSendTransaction({
-          receiverId: setup,
-          actions: [{ type: "Transfer", params: { deposit: CREATE_DEPOSIT.toString() } }],
-        }),
+        await (await walletSession())
+          .signAndSendTransaction({
+            receiverId: setup,
+            actions: [{ type: "Transfer", params: { deposit: CREATE_DEPOSIT.toString() } }],
+          })
+          .catch((error) => {
+            throw new Error(walletProblem(error));
+          }),
       );
       await finishSetup(record);
     });
@@ -1907,7 +1983,7 @@
       lead(
         create.notice ? el("p", { class: "note" }, create.notice) : null,
         error,
-        buttons(walletButton("Connect your wallet", () => connectWallet(), "primary")),
+        buttons(connectButton("Connect your wallet", "primary")),
         el("p", { class: "note" }, "Your wallet becomes the vault's owner. Your key stays in your wallet. It runs on NEAR testnet, with test money."),
       );
       return;
@@ -2134,9 +2210,7 @@
       mine.account = "";
       box.hidden = true;
       box.replaceChildren();
-      const connect = el("button", { class: "button-primary", type: "button" }, "Connect your wallet");
-      connect.addEventListener("click", () => connectWallet());
-      action.replaceChildren(connect);
+      action.replaceChildren(connectButton("Connect your wallet", "button-primary"));
       return;
     }
     if (mine.account !== wallet.account) return void loadMine(wallet.account);
@@ -2163,12 +2237,31 @@
     if (!bar) return;
     // Only on a vault that was read and can be vouched for.
     if (!state.vault || !state.status || state.genuine === false) return void bar.replaceChildren();
-    if (!wallet.account) {
-      bar.replaceChildren(walletButton("Connect the owner's wallet", () => connectWallet()));
-      return;
-    }
+    if (!wallet.account) return void bar.replaceChildren(connectButton("Connect the owner's wallet"));
     const who = role();
-    bar.replaceChildren(el("span", { class: "bar__who" }, account(wallet.account), who ? ` (${who})` : ""), walletButton("Disconnect", disconnectWallet));
+    // Left alone while nothing changed, so it stays open across the reads every 20 seconds.
+    const now = `${wallet.account} ${who} ${wallet.busy}`;
+    if (bar.firstElementChild?.dataset.now === now) return;
+    bar.replaceChildren(
+      el(
+        "details",
+        { class: "who", "data-now": now },
+        el("summary", { class: "who__now", title: wallet.account }, el("span", { class: "who__name" }, wallet.account), who ? null : el("span", { class: "tone-held" }, "not the owner")),
+        el(
+          "div",
+          { class: "who__panel" },
+          el("p", {}, who ? `Your wallet is this vault's ${who}.` : "Your wallet is not this vault's owner or guardian."),
+          walletButton("Disconnect", disconnectWallet),
+        ),
+      ),
+    );
+  }
+
+  /** Connects a wallet, and says so while one is on its way. */
+  function connectButton(label, kind = "") {
+    const node = walletButton(wallet.connecting ? "Connecting…" : label, () => connectWallet(), kind);
+    node.disabled = wallet.connecting;
+    return node;
   }
 
   function renderWallet() {
@@ -2176,6 +2269,7 @@
     renderChanges();
     renderCreate();
     renderBar();
+    if (state.held) renderHeld(state.held, state.status);
     const box = $("wallet");
     if (!box) return;
     if (box.contains(document.activeElement) && document.activeElement.tagName === "INPUT") return;
@@ -2189,10 +2283,9 @@
       );
     }
     parts.push(...fingerprintControls(role()));
-    if (wallet.message && wallet.messagePlace === "wallet") parts.push(sub(wallet.message));
     const shown = parts.filter((part) => part !== null);
     box.replaceChildren(...shown);
-    // Nothing to show until a wallet is connected, a fingerprint is set up, or the wallet said something.
+    // Nothing to show until a wallet is connected or a fingerprint is set up.
     if (state.status) $("owner-block").hidden = state.genuine === false || shown.length === 0;
   }
 
@@ -2344,8 +2437,7 @@
   /** Makes the passkey and the device key, then asks the owner's wallet to propose adding them. */
   async function setUpFingerprint() {
     if (wallet.busy) return;
-    wallet.message = "Making a passkey on this device…";
-    renderWallet();
+    say("Making a passkey on this device…");
     try {
       const keys = await crypto.subtle.generateKey({ name: "Ed25519" }, false, ["sign", "verify"]);
       const deviceKey = `ed25519:${toBase58(new Uint8Array(await crypto.subtle.exportKey("raw", keys.publicKey)))}`;
@@ -2368,8 +2460,7 @@
       const passkey = { public_key: toHex(compressed), rp_id: location.hostname, origin: location.origin, device_key: deviceKey };
       await sign("propose", { change: { kind: "set_passkey", passkey } }, "add this device's fingerprint");
     } catch (error) {
-      wallet.message = `The fingerprint was not added: ${error?.message ?? error}`;
-      renderWallet();
+      say(`The fingerprint was not added: ${error?.message ?? error}`);
     }
   }
 
@@ -2377,7 +2468,7 @@
   async function useFingerprint(action, what) {
     if (wallet.busy) return;
     wallet.busy = true;
-    wallet.message = `Waiting for your fingerprint to ${what}…`;
+    say(`Waiting for your fingerprint to ${what}…`);
     renderWallet();
     try {
       const challenge = await view(state.vault, "passkey_challenge", { action });
@@ -2397,10 +2488,10 @@
         signature: toBase64(derToRaw(new Uint8Array(response.signature))),
       });
       const failure = result?.status?.Failure;
-      wallet.message = failure ? `The vault refused it: ${JSON.stringify(failure).slice(0, 200)}` : `Done: ${what}. The page shows it within 20 seconds.`;
+      say(failure ? `The vault refused it: ${JSON.stringify(failure).slice(0, 200)}` : `Done: ${what}. The page shows it within 20 seconds.`);
       refresh(state.run);
     } catch (error) {
-      wallet.message = `Not sent: ${error?.message ?? error}`;
+      say(`Nothing was sent: ${error?.message ?? error}`);
     } finally {
       wallet.busy = false;
       renderWallet();
@@ -2471,8 +2562,7 @@
   async function collectWithdrawal(waiting) {
     const { solana, solana_address: address } = state.status;
     const network = SOLANA_NETWORKS[solana.network];
-    wallet.message = "Reading Solana…";
-    renderWallet();
+    say("Reading Solana…");
     try {
       const tokenAccount = async (owner) => {
         const result = await solanaRpc(network, "getTokenAccountsByOwner", [owner, { mint: solana.mint }, { encoding: "jsonParsed", commitment: "confirmed" }]);
@@ -2485,8 +2575,7 @@
         done: (hash) => `Signed. To send it within a minute, run: node examples/demo-agent/withdraw-solana.mjs ${state.vault} ${hash}`,
       });
     } catch (error) {
-      wallet.message = `Not collected: ${error?.message ?? error}`;
-      renderWallet();
+      say(`Not collected: ${error?.message ?? error}`);
     }
   }
 
@@ -2746,7 +2835,7 @@
         { class: "side__meta" },
         el("div", { class: "side__more", id: "side-owner-wrap", hidden: true }, el("p", {}, "Owner"), el("p", { class: "side__value", id: "side-owner" })),
         el("div", { class: "side__more", id: "side-guardian-wrap", hidden: true }, el("p", {}, "Guardian"), el("p", { class: "side__value", id: "side-guardian" })),
-        el("p", { id: "updated" }),
+        el("p", { class: "side__more", id: "updated" }),
       ),
     );
     applyView();
@@ -2801,7 +2890,6 @@
       const { rows, totals } = decisions();
       state.held = held;
       renderSummary(totals, held);
-      renderHeld(held, status);
       renderWallet();
       renderDecisions(rows);
       renderRecent(rows);
@@ -2809,7 +2897,8 @@
       renderRules(status, keys, pending, registry);
       renderSentences(status);
       renderSideFacts(status, rows.length, serviceCount);
-      $("updated").textContent = `Read from NEAR at ${clock(Date.now())}. It reads again every ${REFRESH_MS / 1000} seconds.`;
+      $("updated").textContent = `Updated ${clock(Date.now())}`;
+      $("updated").title = `It reads the vault from NEAR again every ${REFRESH_MS / 1000} seconds.`;
       $("updated").className = "side__more";
     } catch (error) {
       if (run !== state.run) return;
@@ -2937,6 +3026,12 @@
       applyView();
       scrollTo(0, 0);
     });
+    $("said-close").addEventListener("click", () => say(""));
+    // The wallet's small menu closes like any other.
+    const closeWho = () => document.querySelector(".who[open]")?.removeAttribute("open");
+    document.addEventListener("click", (event) => event.target.closest(".who") || closeWho());
+    document.addEventListener("keydown", (event) => event.key === "Escape" && closeWho());
+    watchPopups();
     renderWallet();
     let connectedBefore = false;
     try {
