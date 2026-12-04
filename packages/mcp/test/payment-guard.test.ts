@@ -8,6 +8,7 @@ import { describe, expect, it } from "vitest";
 import {
   PayeeMemory,
   USDC_BY_NETWORK,
+  amountUsd,
   judgePayment,
   readPaymentRequest,
   verdictOf,
@@ -104,6 +105,12 @@ describe("judging a payment", () => {
   it("blocks a payee that is not a valid address on its network", () => {
     expect(codes(judge(option({ payTo: "Not.A.Near.Name" })))).toContain("malformed-payee");
     expect(verdictOf(judge(option({ network: "eip155:8453", asset: BASE_USDC, payTo: "0x123" })))).toBe("block");
+  });
+
+  it("knows USDC on Base and Polygon, so a price there is in dollars", () => {
+    for (const network of ["eip155:8453", "eip155:137"]) {
+      expect(amountUsd(option({ network, asset: USDC_BY_NETWORK[network]!, amount: 5_000n }))).toBe(0.005);
+    }
   });
 
   it("compares EVM addresses without regard to letter case", () => {
