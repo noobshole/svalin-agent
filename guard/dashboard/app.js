@@ -133,7 +133,7 @@
 
   const state = { run: 0, vault: "", net: NETWORKS.testnet, token: null, status: null, genuine: null, held: null, cleared: [], pending: [], txs: new Map(), timer: 0, solanaBalance: null, device: null, knownPayees: new Set() };
   /** The owner's or guardian's wallet, once connected; nothing about it is loaded before that. */
-  const wallet = { connector: null, account: "", session: null, connecting: false, blocked: false, busy: false, confirmFreeze: false, confirmRevoke: false, forms: {}, open: new Set() };
+  const wallet = { connector: null, account: "", session: null, connecting: false, blocked: false, busy: false, confirmFreeze: false, confirmRevoke: false, forms: {}, open: new Set(), decisions: new Map() };
   const WALLET_FLAG = "svalin-guard-wallet-connected";
   const $ = (id) => document.getElementById(id);
 
@@ -871,6 +871,36 @@
     // The command is pasted into a shell, so it is offered only when every part of it is a plain
     // account name or number, whatever the chain or the address bar said.
     const safeForShell = (id) => Number.isSafeInteger(Number(id)) && String(Number(id)) === String(id) && ACCOUNT.test(state.vault) && ACCOUNT.test(String(status.owner));
+    // With two or more, the owner or guardian ticks Approve or Reject on each and signs once for all.
+    const who = role();
+    const newest = (rows) => rows.slice().sort(([a], [b]) => b - a);
+    const rows = [
+      ...newest(held).map(([id, payment]) => ({ id, payment, approvable: now < Number(payment.at_ms) + HELD_MAX_AGE_MS })),
+      ...newest(state.cleared).map(([id, payment]) => ({ id, payment, approvable: false })),
+    ];
+    const batching = Boolean(who) && rows.length >= 2;
+    // An Approve and a Reject tick on each payment, at most one of them ticked; the bar signs them all.
+    const decide = (id, payment, approvable) => {
+      const boxes = [];
+      const choice = (method, label) => {
+        const box = el("input", { type: "checkbox", "aria-label": `${label} payment #${id}` });
+        box.checked = wallet.decisions.get(id) === method;
+        box.addEventListener("change", () => {
+          if (box.checked) wallet.decisions.set(id, method);
+          else wallet.decisions.delete(id);
+          for (const other of boxes) if (other !== box) other.checked = false;
+          renderBatch(rows, status, who);
+        });
+        boxes.push(box);
+        return el("label", { class: `decide__choice decide__choice--${method}` }, box, label);
+      };
+      return el(
+        "div",
+        { class: "decide" },
+        approvableBy(who, payment, status, approvable) ? choice("approve", "Approve") : null,
+        choice("reject", "Reject"),
+      );
+    };
     list.replaceChildren(
       ...held
         .slice()
@@ -903,7 +933,7 @@
             String(payment.payee).startsWith(SOLANA)
               ? el("p", { class: "tone-quiet" }, "On Solana: approving it lets the agent collect it once, within the hour after.")
               : null,
-            walletActions(id, payment, status, now < expires),
+            batching ? decide(id, payment, now < expires) : walletActions(id, payment, status, now < expires),
             fingerprintActions(id, payment, status, now < expires),
             safeForShell(id)
               ? el(
@@ -933,7 +963,7 @@
                 ? `Approved ${when(Number(payment.at_ms))}. The agent can collect it until ${when(until)}.`
                 : `Approved ${when(Number(payment.at_ms))}, but the agent did not collect it within the hour, so it lapsed.`,
             ),
-            walletActions(id, payment, status, false),
+            batching ? decide(id, payment, false) : walletActions(id, payment, status, false),
             fingerprintActions(id, payment, status, false),
           );
         }),
@@ -941,8 +971,9 @@
     const none = held.length + state.cleared.length === 0;
     $("held-note").textContent = none
       ? "Nothing is waiting for you."
-      : "Your agent cannot approve these. You approve or reject each one from your own wallet. Above the per-payment limit, the guardian approves too.";
+      : "Your agent cannot approve these. You approve or reject them from your own wallet. Above the per-payment limit, the guardian approves too.";
     $("held-block").hidden = false;
+    renderBatch(rows, status, who);
     renderPeek(held, status);
     setCount("count-waiting", held.length);
   }
@@ -1105,7 +1136,15 @@
    * the 1 yoctoNEAR the vault requires, which only a full-access key can attach; `execute` is open
    * to anyone and takes none.
    */
-  async function sign(method, args, what, { deposit = "1", done, clear = [] } = {}) {
+  async function sign(method, args, what, { deposit = "1", ...options } = {}) {
+    return signCalls([{ type: "FunctionCall", params: { methodName: method, args, gas: "150000000000000", deposit } }], what, options);
+  }
+
+  /**
+   * Asks the connected wallet to sign one transaction to the vault with these calls. NEAR runs the
+   * calls of one transaction in order, all or none: if the vault refuses one, none of them happens.
+   */
+  async function signCalls(actions, what, { done, clear = [], after } = {}) {
     if (wallet.busy) return;
     wallet.busy = true;
     wallet.confirmFreeze = false;
@@ -1114,20 +1153,20 @@
     const opened = sayUntilOpen(`Asking your wallet to ${what}.`);
     renderWallet();
     try {
-      const result = await (await walletSession()).signAndSendTransaction({
-        receiverId: state.vault,
-        actions: [{ type: "FunctionCall", params: { methodName: method, args, gas: "150000000000000", deposit } }],
-      });
+      const result = await (await walletSession()).signAndSendTransaction({ receiverId: state.vault, actions });
       const hash = result?.transaction?.hash ?? result?.transaction_outcome?.id;
       const failure = result?.status?.Failure;
       say(
         failure
-          ? `The vault refused it: ${JSON.stringify(failure).slice(0, 200)}`
+          ? `The vault refused ${actions.length > 1 ? "one of them, so none went through" : "it"}: ${JSON.stringify(failure).slice(0, 200)}`
           : done
             ? done(hash)
             : `Sent${typeof hash === "string" && TX_HASH.test(hash) ? ` (${hash.slice(0, 8)}…)` : ""}. The page shows it within 20 seconds.`,
       );
-      if (!failure) for (const key of clear) delete wallet.forms[key];
+      if (!failure) {
+        for (const key of clear) delete wallet.forms[key];
+        after?.();
+      }
       refresh(state.run);
     } catch (error) {
       const [text, problem] = [String(error?.message ?? error), walletProblem(error)];
@@ -1153,9 +1192,7 @@
   function walletActions(id, payment, status, approvable) {
     const who = role();
     if (!who) return null;
-    const large = status.guardian && big(payment.amount) > big(status.limits?.per_payment);
-    const approvedBy = payment.approved_by ?? [];
-    const canApprove = approvable && !approvedBy.includes(wallet.account) && (who === "owner" || (who === "guardian" && large));
+    const canApprove = approvableBy(who, payment, status, approvable);
     const button = (label, method) => {
       const node = el("button", { type: "button", class: method === "approve" ? "primary" : "" }, label);
       node.disabled = wallet.busy;
@@ -1163,6 +1200,104 @@
       return node;
     };
     return el("div", { class: "actions" }, canApprove ? button("Approve", "approve") : null, button("Reject", "reject"));
+  }
+
+  /**
+   * Whether the connected owner or guardian can approve this payment now. The owner approves within
+   * the limits; above the per-payment limit the guardian approves too, each once.
+   */
+  function approvableBy(who, payment, status, approvable) {
+    const large = status.guardian && big(payment.amount) > big(status.limits?.per_payment);
+    return approvable && !(payment.approved_by ?? []).includes(wallet.account) && (who === "owner" || (who === "guardian" && large));
+  }
+
+  /**
+   * Gas for each call when several answers go in one transaction. NEAR gives one transaction 300 Tgas;
+   * 290 are used. Approving pays the payee (25 Tgas kept for that; a real approve used about 8 in all);
+   * rejecting only drops the payment (a real reject used about 3).
+   */
+  const ANSWER_GAS = { approve: 40_000_000_000_000n, reject: 12_000_000_000_000n };
+  const ONE_SIGNATURE_GAS = 290_000_000_000_000n;
+
+  /** "#3, #2 and #1". */
+  const andList = (names) => (names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : (names[0] ?? ""));
+
+  /** The answers that fit in one transaction, in the order of the list. */
+  function fitting(answers) {
+    let gas = 0n;
+    const chosen = [];
+    for (const answer of answers) {
+      gas += ANSWER_GAS[answer.method];
+      if (gas > ONE_SIGNATURE_GAS) break;
+      chosen.push(answer);
+    }
+    return chosen;
+  }
+
+  /** "approve #5 and reject #4 and #3" */
+  const answerWords = (answers) =>
+    ["approve", "reject"]
+      .map((method) => {
+        const ids = answers.filter((answer) => answer.method === method).map(({ id }) => `#${id}`);
+        return ids.length ? `${method} ${andList(ids)}` : "";
+      })
+      .filter(Boolean)
+      .join(", and ");
+
+  /** Sends the ticked answers, approvals and rejections together, in one transaction and one signature. */
+  function signAnswers(answers) {
+    const chosen = fitting(answers);
+    const actions = chosen.map(({ id, method }) => ({ type: "FunctionCall", params: { methodName: method, args: { id }, gas: String(ANSWER_GAS[method]), deposit: "1" } }));
+    return signCalls(actions, answerWords(chosen), { after: () => chosen.forEach(({ id }) => wallet.decisions.delete(id)) });
+  }
+
+  /** The bar above the held payments: what is ticked, and one button that signs it all. */
+  function renderBatch(rows, status, who) {
+    const bar = $("held-batch");
+    // A tick stays only while its payment waits and can still take that answer.
+    for (const [id, method] of wallet.decisions) {
+      const row = rows.find((candidate) => candidate.id === id);
+      if (!who || !row || (method === "approve" && !approvableBy(who, row.payment, status, row.approvable))) wallet.decisions.delete(id);
+    }
+    if (!who || rows.length < 2) {
+      bar.hidden = true;
+      bar.replaceChildren();
+      return;
+    }
+    const answers = rows.filter(({ id }) => wallet.decisions.has(id)).map(({ id, payment }) => ({ id, payment, method: wallet.decisions.get(id) }));
+    const chosen = fitting(answers);
+    const count = (method) => chosen.filter((answer) => answer.method === method).length;
+    const [approving, rejecting] = [count("approve"), count("reject")];
+    const toPay = chosen.filter((answer) => answer.method === "approve").reduce((total, { payment }) => total + big(payment.amount), 0n);
+    const label = answers.length === 0 ? "Sign" : [approving ? `Approve ${approving}` : "", rejecting ? `${approving ? "reject" : "Reject"} ${rejecting}` : ""].filter(Boolean).join(", ");
+    const signAll = walletButton(label, () => signAnswers(answers), "primary");
+    signAll.disabled = wallet.busy || answers.length === 0;
+    const undecided = rows.filter(({ id }) => !wallet.decisions.has(id));
+    const rejectRest = undecided.length
+      ? walletButton(answers.length ? "Tick Reject on the rest" : "Tick Reject on all", () => {
+          for (const { id } of undecided) wallet.decisions.set(id, "reject");
+          renderHeld(state.held, state.status);
+        })
+      : null;
+    const clear = answers.length
+      ? walletButton("Clear", () => {
+          wallet.decisions.clear();
+          renderHeld(state.held, state.status);
+        })
+      : null;
+    const left = answers.length - chosen.length;
+    bar.replaceChildren(
+      el(
+        "p",
+        { class: "batch__sum" },
+        answers.length === 0
+          ? "Tick Approve or Reject on each payment, then sign once for all of them."
+          : [approving ? `${approving} to approve, ${money(toPay)}` : "", rejecting ? `${rejecting} to reject` : ""].filter(Boolean).join(". ") + ". One signature.",
+        left > 0 ? ` One signature fits 7 approvals or 24 rejections, or a mix. ${left} more stay ticked for the next one.` : "",
+      ),
+      el("div", { class: "actions" }, signAll, rejectRest, clear),
+    );
+    bar.hidden = false;
   }
 
   function walletButton(label, onClick, kind = "") {
