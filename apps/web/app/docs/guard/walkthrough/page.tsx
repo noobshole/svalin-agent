@@ -126,7 +126,7 @@ export default function GuardWalkthroughPage() {
       <h2 id="watch">7. Watch and decide</h2>
       <p>
         The vault’s page lists every request with the vault’s answer and the reason. Held payments wait under <strong>Waiting for you</strong>. Connect your wallet there to
-        approve or reject each one.
+        approve or reject them, one at a time or several with one signature.
       </p>
       <Shot alt="A vault’s page open on the payments waiting for the owner" name="waiting">
         The exam vault. Its agent met a seller that tried nine tricks.
