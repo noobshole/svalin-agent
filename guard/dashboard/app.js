@@ -920,7 +920,7 @@
               "p",
               { class: "tone-quiet" },
               `Held ${when(Number(payment.at_ms))}. `,
-              now < expires ? `It can be approved until ${when(expires)}.` : "It was held more than 7 days ago, so it can only be rejected.",
+              now >= expires ? "It was held more than 7 days ago, so it can only be rejected." : status.frozen ? "The vault is frozen, so for now it can only be rejected." : `It can be approved until ${when(expires)}.`,
             ),
             both
               ? el(
@@ -1204,11 +1204,12 @@
 
   /**
    * Whether the connected owner or guardian can approve this payment now. The owner approves within
-   * the limits; above the per-payment limit the guardian approves too, each once.
+   * the limits; above the per-payment limit the guardian approves too, each once. A frozen vault
+   * approves nothing, so only rejecting is offered.
    */
   function approvableBy(who, payment, status, approvable) {
     const large = status.guardian && big(payment.amount) > big(status.limits?.per_payment);
-    return approvable && !(payment.approved_by ?? []).includes(wallet.account) && (who === "owner" || (who === "guardian" && large));
+    return approvable && !status.frozen && !(payment.approved_by ?? []).includes(wallet.account) && (who === "owner" || (who === "guardian" && large));
   }
 
   /**
@@ -1286,14 +1287,16 @@
         })
       : null;
     const left = answers.length - chosen.length;
+    const parts = [approving ? `${approving} to approve (${money(toPay)})` : "", rejecting ? `${rejecting} to reject` : ""].filter(Boolean).join(" and ");
     bar.replaceChildren(
       el(
         "p",
         { class: "batch__sum" },
         answers.length === 0
           ? "Tick Approve or Reject on each payment, then sign once for all of them."
-          : [approving ? `${approving} to approve, ${money(toPay)}` : "", rejecting ? `${rejecting} to reject` : ""].filter(Boolean).join(". ") + ". One signature.",
-        left > 0 ? ` One signature fits 7 approvals or 24 rejections, or a mix. ${left} more stay ticked for the next one.` : "",
+          : left > 0
+            ? `This signature takes ${parts}. The other ${left} stay ticked for the next one, as one signature fits 7 approvals or 24 rejections.`
+            : `${parts}, with one signature.`,
       ),
       el("div", { class: "actions" }, signAll, rejectRest, clear),
     );
