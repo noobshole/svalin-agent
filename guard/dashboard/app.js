@@ -244,7 +244,9 @@
     const hash = tx.hash ?? record?.execution_outcome?.id;
     if (typeof hash !== "string" || !TX_HASH.test(hash)) return null;
     const action = tx.actions?.[0];
-    const method = action?.FunctionCall?.method_name ?? (typeof action === "string" ? action : Object.keys(action ?? {})[0] ?? "");
+    const nameOf = (one) => one?.FunctionCall?.method_name ?? (typeof one === "string" ? one : Object.keys(one ?? {})[0] ?? "");
+    const method = nameOf(action);
+    const methods = [...new Set((tx.actions ?? []).map(nameOf))];
     // The memo the agent sent with a payment, e.g. which model decided it.
     let memo = "";
     if (method === "request_payment" && typeof action.FunctionCall.args === "string") {
@@ -281,7 +283,7 @@
         }
       }
     }
-    return { hash, signer: typeof tx.signer_id === "string" ? tx.signer_id : "", method, memo, events, received };
+    return { hash, signer: typeof tx.signer_id === "string" ? tx.signer_id : "", method, methods, memo, events, received };
   }
 
   /* ------------------------------- formatting ------------------------------- */
@@ -450,6 +452,12 @@
       const locked = find("terms_locked");
       const settled = find("buy_settled");
       const failed = Boolean(find("payment_failed"));
+      // One transaction can approve several held payments; a failed payout names its payee and amount.
+      const failures = tx.events.filter((event) => event.event === "payment_failed").map(({ data }) => data);
+      const payoutFailed = (data) => {
+        const index = failures.findIndex((failure) => failure.payee === data.payee && String(failure.amount) === String(data.amount));
+        return index >= 0 && failures.splice(index, 1).length === 1;
+      };
       const base = { at: tx.at, tx: tx.hash, who: who(tx.signer, tx.method) };
       const add = (row) => rows.push({ ...base, ...row });
       const final = tx.events.some((event) => ["payment_sent", "payment_held", "payment_refused"].includes(event.event));
@@ -532,11 +540,13 @@
           case "payment_checking":
             if (!final) add({ what: [what, purchaseNote(data.purchase)], tone: "quiet", verdict: "Checking the payee in a TEE", notes });
             break;
-          case "payment_approved":
-            if (!failed) totals.approved += big(data.amount);
+          case "payment_approved": {
+            const payout = payoutFailed(data);
+            if (!payout) totals.approved += big(data.amount);
             if (locked) notes.push(`Locked the service's terms: ${locked.data.terms?.payee}, ${money(locked.data.terms?.price)} a call.`);
-            add({ what: [what, sub(`Held payment #${data.id}`)], tone: failed ? "refused" : "paid", verdict: failed ? "Approved, but the transfer failed" : "Approved and paid", notes });
+            add({ what: [what, sub(`Held payment #${data.id}`)], tone: payout ? "refused" : "paid", verdict: payout ? "Approved, but the transfer failed" : "Approved and paid", notes });
             break;
+          }
           case "approval_recorded":
             add({ what: [`Approved held payment #${data.id}`], tone: "quiet", verdict: `Waiting for ${data.waiting_for}`, notes });
             break;
@@ -2906,7 +2916,7 @@
             new Date(tx.at).toISOString(),
             tx.hash,
             tx.signer,
-            tx.method,
+            (tx.methods ?? [tx.method]).join(" "),
             name,
             data.payee,
             data.token,
