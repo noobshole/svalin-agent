@@ -37,6 +37,10 @@ export default function CheckDocsPage() {
           Allow means none of these was found.
         </li>
       </ul>
+      <p>
+        A Solana token gets a block here, because money sent to a token’s address is usually lost. On the Scan page it then leads with the{" "}
+        <Link href="/docs/sell-check">Solana sell check</Link>, which answers whether selling the token would work.
+      </p>
 
       <h2 id="lookalikes">How look-alikes are caught</h2>
       <p>

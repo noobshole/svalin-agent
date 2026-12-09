@@ -10,7 +10,7 @@ import { ProReminder, useProPass } from "@/components/pro-status";
 import { RiskReportView, checkedAt, gradeSentence } from "@/components/risk-report";
 import { ScanForm } from "@/components/scan-form";
 import { Seal } from "@/components/seal";
-import { SellCheckSection } from "@/components/sell-check";
+import { SellCheckSection, sellSummary, sellVerdictStyle, useSellCheck } from "@/components/sell-check";
 import { getScan, type ReportProblem, type ScanResult as ScanAnswer } from "@/lib/api";
 import { gradeTone } from "@/lib/grades";
 import { isRunning } from "@/lib/pro";
@@ -67,21 +67,39 @@ export function ScanResult() {
     document.title = address ? `Scan ${address} — Svalin` : "Scan — Svalin";
   }, [address]);
 
-  if (!address) return <ScanIntro />;
-
   const scan = result?.ok ? result : null;
-  const verdict = scan ? verdictStyle[scan.check.verdict] : null;
-  const label = scan ? gradeLabel(scan) : null;
   // A Solana token has no portfolio: what selling it would fetch takes that place.
   const solanaToken = scan?.reportProblem?.token?.chain === "solana" ? scan.reportProblem.token.address : null;
+  const sell = useSellCheck(solanaToken);
+
+  if (!address) return <ScanIntro />;
+
+  const verdict = scan ? verdictStyle[scan.check.verdict] : null;
+  const label = scan ? gradeLabel(scan) : null;
+  // Paste a Solana token and the question is selling it, so the seal answers that. Paying it is the smaller answer below,
+  // and the seal goes back to it only when the sell check has no answer.
+  const sealSells = solanaToken !== null && sell?.ok !== false;
+  const sellVerdict = sell?.ok ? sellVerdictStyle[sell.sell.verdict] : null;
+  const seal = sealSells ? sellVerdict : verdict;
+  const lede = sealSells ? (sell?.ok ? sellSummary(sell.sell) : "Reading its pools…") : verdict?.summary;
+
+  const paying = result?.ok ? (
+    <section aria-label="Paying this address" className="grid gap-6">
+      <h2 className="title">
+        Paying this address
+        {sealSells && verdict ? <span className={cn("ml-3", verdict.text)}>{verdict.label}</span> : null}
+      </h2>
+      <CheckView check={result.check} />
+    </section>
+  ) : null;
 
   return (
     <main className="page main">
       <div className="grid4 items-start">
         <div className="contents lg:sticky lg:top-8 lg:col-span-2 lg:grid lg:content-start lg:justify-items-center lg:gap-8">
           <div className={cn("order-1 lg:order-none", SEAL_WIDTH)}>
-            <Seal address={address} tone={verdict?.tone ?? "soft"}>
-              {verdict ? <span className={cn("text-[10cqw] font-light leading-none", verdict.text)}>{verdict.label}</span> : null}
+            <Seal address={address} tone={seal?.tone ?? "soft"}>
+              {seal ? <span className={cn("text-[10cqw] font-light leading-none", seal.text)}>{seal.label}</span> : null}
             </Seal>
           </div>
           <div className="order-3 w-full lg:order-none lg:max-w-[min(100%,58vh)]">
@@ -92,7 +110,7 @@ export function ScanResult() {
         <div className="order-2 grid min-w-0 gap-12 lg:order-none lg:col-span-2">
           <header className="grid gap-2">
             <h1 className="title break-all [text-wrap:wrap]">{address}</h1>
-            {verdict ? <p className="lede">{verdict.summary}</p> : result ? null : <p className="lede">Checking the address…</p>}
+            {lede ? <p className="lede">{lede}</p> : result ? null : <p className="lede">Checking the address…</p>}
             {scan ? <p className="text-sm text-mutedForeground">Checked {checkedAt(scan.check.checkedAt)}</p> : null}
           </header>
 
@@ -102,26 +120,27 @@ export function ScanResult() {
             <Skeleton />
           ) : result.ok ? (
             <>
-              <section aria-label="Paying this address" className="grid gap-6">
-                <h2 className="title">Paying this address</h2>
-                <CheckView check={result.check} />
-              </section>
-
               {solanaToken ? (
-                <SellCheckSection mint={solanaToken} />
+                <>
+                  <SellCheckSection result={sell} />
+                  {paying}
+                </>
               ) : (
-                <section aria-label={label?.heading ?? "Portfolio"} className="grid gap-6">
-                  <div className="grid gap-2">
-                    <h2 className="title">
-                      {label?.heading ?? "Portfolio"}
-                      {label && label.kind !== "none" ? (
-                        <span className={cn("ml-3", gradeTone[label.grade])}>{label.grade}</span>
-                      ) : null}
-                    </h2>
-                    {result.report ? <p className="text-mutedForeground">{gradeSentence(result.report)}</p> : null}
-                  </div>
-                  {result.report ? <RiskReportView report={result.report} /> : <NoReport problem={result.reportProblem} />}
-                </section>
+                <>
+                  {paying}
+                  <section aria-label={label?.heading ?? "Portfolio"} className="grid gap-6">
+                    <div className="grid gap-2">
+                      <h2 className="title">
+                        {label?.heading ?? "Portfolio"}
+                        {label && label.kind !== "none" ? (
+                          <span className={cn("ml-3", gradeTone[label.grade])}>{label.grade}</span>
+                        ) : null}
+                      </h2>
+                      {result.report ? <p className="text-mutedForeground">{gradeSentence(result.report)}</p> : null}
+                    </div>
+                    {result.report ? <RiskReportView report={result.report} /> : <NoReport problem={result.reportProblem} />}
+                  </section>
+                </>
               )}
 
               <FreeCallsLeft usage={result} />

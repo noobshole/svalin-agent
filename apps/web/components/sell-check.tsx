@@ -6,14 +6,15 @@ import { useEffect, useState } from "react";
 
 import { checkedAt } from "@/components/risk-report";
 import { getSellCheck, type SellResult } from "@/lib/api";
+import type { SealTone } from "@/lib/seal";
 import { cn } from "@/lib/utils/cn";
 import { formatCompactUsd, formatUsd, typeset } from "@/lib/utils/formatting";
 
 /* Colour only carries meaning here: the verdict and each reason's severity. */
-const verdictStyle: Record<SolanaSellCheck["verdict"], { label: string; text: string }> = {
-  allow: { label: "Allow", text: "text-riskLow" },
-  caution: { label: "Caution", text: "text-riskMedium" },
-  block: { label: "Block", text: "text-riskHigh" },
+export const sellVerdictStyle: Record<SolanaSellCheck["verdict"], { label: string; text: string; tone: SealTone }> = {
+  allow: { label: "Allow", text: "text-riskLow", tone: "green" },
+  caution: { label: "Caution", text: "text-riskMedium", tone: "amber" },
+  block: { label: "Block", text: "text-riskHigh", tone: "red" },
 };
 
 const severityStyle: Record<SolanaSellCheck["reasons"][number]["severity"], { label: string; text: string }> = {
@@ -26,45 +27,44 @@ const leftOutLabel: Record<Exclude<SellPool["leftOut"], "no-money" | undefined>,
   "no-trades-in-24h": "No trades in 24 hours, not counted",
 };
 
-/** Whether a pool's money counts, and if not, why. */
+/** Whether a pool's money counts, and if not, why. A pool's name is chosen by whoever made the token, so a fake can read "USDT / USDC". */
 function poolStatus(pool: SellPool) {
   if (pool.counted) return "Counted";
-  if (pool.leftOut === "no-money" || !pool.leftOut) return pool.money ? `Holds no ${pool.money}` : "Not paired with SOL, USDC or USDT";
+  if (pool.leftOut === "no-money" || !pool.leftOut) return pool.money ? `Holds no ${pool.money}` : "Its other token is not real SOL, USDC or USDT";
   return leftOutLabel[pool.leftOut];
 }
 
 /** The most pools listed under a sell check; the API returns up to 20. */
 const POOLS_SHOWN = 6;
 
-function summary(sell: SolanaSellCheck) {
+/** One sentence for the verdict, shown under the address on the scan page. */
+export function sellSummary(sell: SolanaSellCheck) {
   const sale = formatUsd(sell.judgedSaleUsd);
   if (sell.verdict === "allow") return `A ${sale} sale keeps most of its value, and nothing found lets the issuer stop it.`;
   if (sell.verdict === "caution") return `A ${sale} sale works today. Read the reasons before you rely on it.`;
   return "Don’t count on selling this token.";
 }
 
-/** A Solana token on the scan page: what selling it would really fetch, and whether its issuer can stop the sale. */
-export function SellCheckSection({ mint }: { mint: string }) {
+/** The sell check for a Solana token mint, or nothing while there is no mint. Null until the answer arrives. */
+export function useSellCheck(mint: string | null) {
   const [result, setResult] = useState<SellResult | null>(null);
 
   useEffect(() => {
-    const controller = new AbortController();
     setResult(null);
+    if (!mint) return;
+    const controller = new AbortController();
     getSellCheck(mint, controller.signal).then(setResult, () => undefined);
     return () => controller.abort();
   }, [mint]);
 
-  const verdict = result?.ok ? verdictStyle[result.sell.verdict] : null;
+  return result;
+}
 
+/** A Solana token on the scan page: what selling it would really fetch, and whether its issuer can stop the sale. Its verdict is the seal's. */
+export function SellCheckSection({ result }: { result: SellResult | null }) {
   return (
     <section aria-label="Selling this token" className="grid gap-6">
-      <div className="grid gap-2">
-        <h2 className="title">
-          Selling this token
-          {verdict ? <span className={cn("ml-3", verdict.text)}>{verdict.label}</span> : null}
-        </h2>
-        {result?.ok ? <p className="text-mutedForeground">{summary(result.sell)}</p> : null}
-      </div>
+      <h2 className="title">Selling this token</h2>
 
       {result === null ? (
         <div aria-busy="true" aria-label="Reading its pools" className="grid gap-4">
