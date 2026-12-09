@@ -118,7 +118,7 @@ Each step needs no account and no key.
 6. **The tests pass.**
 
    ```bash
-   pnpm install && pnpm build && pnpm test    # 285 API, 37 MCP and 5 website tests
+   pnpm install && pnpm build && pnpm test    # 316 API, 38 MCP and 5 website tests
    cd guard && cargo test                     # 201 tests: the vault, the registry, the check program
    ```
 
@@ -286,10 +286,10 @@ How Solana is used:
 - **Website:** Next.js, React, Tailwind CSS, lucide-react, clsx, tailwind-merge and uqr.
 - **Guard:** near-sdk 5.30.0, serde, sha2, wasi-http-client, p256 (tests only), and a pinned copy
   of NEAR Connect (MIT) on the vault page. The demo agent uses only Node's own modules.
-- **Services:** Helius, CoinGecko's onchain API (pool data for the Solana sell check), FastNEAR, Rhea Finance (formerly Ref Finance), Intear (the Index's prices
-  while Rhea's API refuses its robot), NearBlocks (the Index's holder counts), the FastNEAR and
-  x402.org facilitators, OutLayer, NEAR Chain Signatures, NEAR AI Cloud, Cloudflare Workers and
-  GitHub Actions.
+- **Services:** Helius, CoinGecko's onchain API (pool data for the Solana sell check), FastNEAR,
+  Rhea Finance (formerly Ref Finance), Intear (the Index's prices while Rhea's API refuses its
+  robot), NearBlocks (the Index's holder counts), the FastNEAR and x402.org facilitators, OutLayer,
+  NEAR Chain Signatures, NEAR AI Cloud, Cloudflare Workers and GitHub Actions.
 - **AI assistance:** Svalin is built with an AI coding assistant (Claude Code), directed by its
   founder, and checked by the tests above and by live runs on testnet. When an Anthropic API key
   is configured, `/v1/brief` uses Claude to word its summary; no model computes a score, a grade
