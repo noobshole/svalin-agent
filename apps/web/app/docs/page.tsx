@@ -56,6 +56,13 @@ export default function DocsPage() {
             </tr>
             <tr>
               <td>
+                <Link href="/docs/sell-check">Solana sell check</Link>
+                <Status kind="live" />
+              </td>
+              <td>What would selling this Solana token really fetch, and can its issuer stop the sale?</td>
+            </tr>
+            <tr>
+              <td>
                 <Link href="/docs/svalin-index">Svalin Index</Link>
                 <Status kind="live" />
               </td>
