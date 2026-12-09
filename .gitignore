@@ -19,3 +19,7 @@ target
 *.pem
 *.key
 neardev/
+
+# svalin-mcp release pins, made by packages/mcp/scripts/shrinkwrap.mjs at release time
+packages/mcp/npm-shrinkwrap.json
+packages/mcp/.shrinkwrap-tree

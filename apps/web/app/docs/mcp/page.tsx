@@ -25,9 +25,18 @@ export default function McpPage() {
       title="MCP server"
     >
       <h2 id="setup">Setting it up</h2>
+      <p>In Claude Code, it takes one line.</p>
+      <pre>
+        <code>claude mcp add svalin -- npx -y svalin-mcp</code>
+      </pre>
       <p>
-        It pays per call from a wallet you control, with a hard per-call limit and a session budget. It is not on npm yet, so run it from the repository,
-        following the <a href="https://github.com/noobshole/svalin-agent/tree/main/packages/mcp">setup guide</a>.
+        On Windows, Claude Code needs <code>cmd /c</code> before <code>npx</code>. Claude Desktop and Cursor take the same command in their MCP settings file, as the{" "}
+        <Link href="/docs/quick-start">quick start</Link> shows. It needs Node.js 22.23.4, 24.22.1 or 26.12.1, or newer.
+      </p>
+      <p>
+        The free tools need nothing else. For the paid tools, give it a wallet you control with a few dollars of USDC, or a pass key. It pays per call with a
+        hard per-call limit and a session budget. The <a href="https://github.com/noobshole/svalin-agent/tree/main/packages/mcp">setup guide</a> lists every
+        tool and setting.
       </p>
       <p>
         Some tools are free and need no wallet. <code>svalin_check_recipient_free</code> checks an address before a payment, and{" "}

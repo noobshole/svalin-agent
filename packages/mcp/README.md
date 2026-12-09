@@ -32,8 +32,19 @@ shows how many are left.
 
 ## Install
 
-`svalin-mcp` is not on npm yet. Until it is, run it [from source](#from-source); the `npx`
-commands below work once it is published.
+You need Node.js 22.23.4+, 24.22.1+ or 26.12.1+. svalin-mcp refuses to start on older Node.js
+releases: they have a flaw (CVE-2026-111497) a malicious paid service could use to run code on
+your computer, where the wallet key is. `node --version` shows yours. Each release pins every
+dependency to the exact version its tests ran on, so a dependency published later never reaches you
+through `npx`.
+
+Claude Code:
+
+```bash
+claude mcp add svalin -- npx -y svalin-mcp
+```
+
+On Windows (not WSL), use `claude mcp add svalin -- cmd /c npx -y svalin-mcp`.
 
 Claude Desktop (`claude_desktop_config.json`) or Cursor (`.cursor/mcp.json`):
 
@@ -42,29 +53,33 @@ Claude Desktop (`claude_desktop_config.json`) or Cursor (`.cursor/mcp.json`):
   "mcpServers": {
     "svalin": {
       "command": "npx",
-      "args": ["-y", "svalin-mcp"],
-      "env": {
-        "SVALIN_API_URL": "https://YOUR-SVALIN-API",
-        "SVALIN_SOLANA_PRIVATE_KEY": "",
-        "SVALIN_MAX_PRICE_USD": "0.05",
-        "SVALIN_BUDGET_USD": "1"
-      }
+      "args": ["-y", "svalin-mcp"]
     }
   }
 }
 ```
 
-Claude Code:
+That is all the free tools need. Restart the client and ask it:
 
-```bash
-claude mcp add svalin -e SVALIN_API_URL=https://YOUR-SVALIN-API -- npx -y svalin-mcp
+> Check intent5.near with Svalin before I pay it.
+
+The answer is block, because the name imitates the real `intents.near`.
+
+To use the paid tools, add a wallet key (or a pass key) and your limits under `"env"`:
+
+```json
+"env": {
+  "SVALIN_SOLANA_PRIVATE_KEY": "…",
+  "SVALIN_MAX_PRICE_USD": "0.05",
+  "SVALIN_BUDGET_USD": "1"
+}
 ```
+
+In Claude Code, add each one as `-e NAME=value` before the `--`.
 
 ### From source
 
-With Node.js 22.23.4+, 24.22.1+ or 26.12.1+, and pnpm. svalin-mcp refuses to start on older
-Node.js releases: they have a flaw (CVE-2026-111497) a malicious paid service could use to run
-code on your computer, where the wallet key is.
+With pnpm:
 
 ```bash
 git clone https://github.com/noobshole/svalin-agent
@@ -80,7 +95,7 @@ Then, in the configuration above, replace `"command": "npx"` and its `"args"` wi
 
 | Variable | Default | Notes |
 | --- | --- | --- |
-| `SVALIN_API_URL` | required | Base URL of a Svalin API |
+| `SVALIN_API_URL` | Svalin's API | Only to use another Svalin API, such as your own |
 | `SVALIN_SOLANA_PRIVATE_KEY` | unset | Base58 secret key (Phantom/Solflare export format). Pays in Solana USDC |
 | `SVALIN_SOLANA_RPC_URL` | public RPC | Optional RPC for building Solana payments |
 | `SVALIN_NEAR_ACCOUNT_ID` | unset | NEAR account that pays, e.g. `my-agent.near`. Set with the key below |

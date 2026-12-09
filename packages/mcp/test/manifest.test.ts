@@ -19,6 +19,13 @@ describe("publish metadata", () => {
     expect(server.description.length).toBeLessThanOrEqual(100);
   });
 
+  it("names the same default API as the code", async () => {
+    const { DEFAULT_API_URL } = await import("../src/config.js");
+    const api = server.packages[0].environmentVariables.find((variable: { name: string }) => variable.name === "SVALIN_API_URL");
+    expect(api.isRequired).toBe(false);
+    expect(api.default).toBe(DEFAULT_API_URL);
+  });
+
   it("marks wallet keys as secrets", () => {
     const keys = server.packages[0].environmentVariables.filter((variable: { name: string }) =>
       variable.name.endsWith("_PRIVATE_KEY"),

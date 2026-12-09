@@ -1,0 +1,52 @@
+name: Stage svalin-mcp
+
+# Stages a release of svalin-mcp on npm, with provenance. Nothing is public until a maintainer
+# approves it on npmjs.com with 2FA. npm trusts this workflow through Trusted Publishing, so there
+# is no npm token anywhere. Run it by hand after bumping the version in package.json and server.json.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  stage:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # npm's trusted publishing and provenance
+    steps:
+      # Third-party actions are pinned to commit SHAs so a moved tag cannot change what runs.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      # No dependency cache here: a release is built from the lockfile alone.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          check-latest: true
+          registry-url: https://registry.npmjs.org
+      - run: npm install --global npm@11.19.1 # npm stage needs 11.15.0 or newer
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm typecheck
+      - run: pnpm test
+      - name: Check the version is new
+        working-directory: packages/mcp
+        run: |
+          version=$(node -p "require('./package.json').version")
+          if npm view "svalin-mcp@$version" version 2>/dev/null | grep -q .; then
+            echo "svalin-mcp $version is already on npm. Bump the version in package.json and server.json."
+            exit 1
+          fi
+          echo "Staging svalin-mcp $version"
+      # Pins every dependency to the version in pnpm-lock.yaml, the versions the tests above ran on.
+      - run: node packages/mcp/scripts/shrinkwrap.mjs
+      # pnpm pack turns workspace: versions into real ones, which npm pack would not.
+      - working-directory: packages/mcp
+        run: |
+          mkdir -p "$RUNNER_TEMP/pack"
+          pnpm pack --pack-destination "$RUNNER_TEMP/pack"
+          tar -tzf "$RUNNER_TEMP"/pack/svalin-mcp-*.tgz | grep -qx package/npm-shrinkwrap.json
+      - run: npm stage publish "$RUNNER_TEMP"/pack/svalin-mcp-*.tgz --provenance --access public
