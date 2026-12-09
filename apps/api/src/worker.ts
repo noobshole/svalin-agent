@@ -48,6 +48,10 @@ export default {
         demoLimiter: namespace
           ? new DurableDemoLimiter(namespace, config.demo.perDay, config.demo.perDayGlobal)
           : undefined,
+        // The sell check's own allowance, in its own object so it never shares counts with the free calls.
+        sellLimiter: namespace
+          ? new DurableDemoLimiter(namespace, config.sell.perDay, config.sell.perDayGlobal, Date.now, "sell")
+          : undefined,
         // Without the binding, every key route answers 503: keys kept in one isolate's memory would be lost.
         keyStore: new DurableKeyStore(keyNamespace),
         usage: usageDataset ? new AnalyticsUsage(usageDataset) : undefined,

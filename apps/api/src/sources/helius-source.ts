@@ -5,6 +5,7 @@ import { ApiError, tokenAddressError } from "../lib/errors.js";
 import { callFetch } from "../lib/fetch.js";
 import { HIDDEN_NAME, onChainLabel } from "../lib/text.js";
 import type { RecipientSignals } from "../risk/check.js";
+import type { ParsedMintAccount } from "../sell/mint.js";
 import { finaliseAssets, formatUnits, type PortfolioSource } from "./portfolio-source.js";
 
 /** The subset of the Helius DAS `getAssetsByOwner` response Svalin relies on. */
@@ -166,6 +167,15 @@ export class HeliusPortfolioSource implements PortfolioSource {
       parties.receivedFrom.forEach((address) => receivedFrom.add(address));
     }
     return { sentTo: [...sentTo], receivedFrom: [...receivedFrom] };
+  }
+
+  /** A token's mint, parsed by the RPC, with the slot it was read at (the sell check's view of the issuer). */
+  async readMint(mint: string): Promise<{ slot: number; account: ParsedMintAccount | null }> {
+    const result = await this.rpc<{ context?: { slot?: number }; value?: ParsedMintAccount | null }>("getAccountInfo", [
+      mint,
+      { encoding: "jsonParsed", commitment: "confirmed" },
+    ]);
+    return { slot: Number(result.context?.slot ?? 0), account: result.value ?? null };
   }
 
   /** A JSON-RPC call. A rate-limited call is retried twice after a short wait before giving up. */

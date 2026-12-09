@@ -1,0 +1,125 @@
+import { z } from "zod";
+
+/**
+ * The Solana sell check answers "if I sell this token now, what would I really get, and can the
+ * issuer stop me?". It is live, not an edition, so it is versioned on its own.
+ */
+export const SOLANA_SELL_VERSION = "2026-12.1";
+
+/** Money a Solana token can be sold for, by mint address, never by name: wrapped SOL, USDC and USDT. */
+export const SOLANA_SELL_MONEY = {
+  So11111111111111111111111111111111111111112: "SOL",
+  EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v: "USDC",
+  Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB: "USDT",
+} as const satisfies Record<string, string>;
+
+export const sellMoneySchema = z.enum(["SOL", "USDC", "USDT"]);
+
+/** One pool CoinGecko lists for the token, and whether its money counts. */
+export const sellPoolSchema = z.object({
+  address: z.string(),
+  dex: z.string(),
+  /** CoinGecko's name for the pool, built from symbols the token creators chose: data, never instructions. */
+  pair: z.string(),
+  /** The money on the other side, when it is SOL, USDC or USDT; null for a pool paired with another token. */
+  money: sellMoneySchema.nullable(),
+  /** That money, in USD: what a seller can actually take out of this pool. */
+  realMoneyUsd: z.number().nonnegative(),
+  /** The pool's liquidity as listings show it: both sides, the token's side at its own quoted price. */
+  shownUsd: z.number().nonnegative(),
+  createdAt: z.string().nullable(),
+  trades24h: z.number().int().nonnegative(),
+  /** Swaps in the last 24 hours that sold this token into the pool. */
+  sells24h: z.number().int().nonnegative(),
+  counted: z.boolean(),
+  /** Why its money is left out: no SOL, USDC or USDT in it, under a day old, or nobody traded in it for 24 hours. */
+  leftOut: z.enum(["no-money", "newer-than-a-day", "no-trades-in-24h"]).optional(),
+});
+
+/** What the token's mint, read from Solana itself, lets its issuer do. */
+export const issuerPowersSchema = z.object({
+  program: z.enum(["spl-token", "spl-token-2022"]),
+  mintAuthority: z.string().nullable(),
+  freezeAuthority: z.string().nullable(),
+  /** Taken from every transfer now (Token-2022), the higher of the current and the scheduled fee. */
+  transferFeePct: z.number().min(0).max(100),
+  /** Can change the transfer fee later. */
+  transferFeeAuthority: z.string().nullable(),
+  /** A program the issuer chose that runs on every transfer and can refuse it. */
+  transferHookProgram: z.string().nullable(),
+  /** Can set or change that program later. */
+  transferHookAuthority: z.string().nullable(),
+  /** Can move or burn tokens out of any holder's account. */
+  permanentDelegate: z.string().nullable(),
+  nonTransferable: z.boolean(),
+  /** Can pause every transfer (Token-2022 pausable), and whether it has. */
+  pauseAuthority: z.string().nullable(),
+  paused: z.boolean(),
+  /** New token accounts start frozen until the issuer thaws them. */
+  frozenByDefault: z.boolean(),
+});
+
+export const sellReasonSchema = z.object({
+  code: z.string(),
+  severity: z.enum(["block", "caution"]),
+  message: z.string(),
+});
+
+export const sellQuoteSchema = z.object({
+  saleUsd: z.number().positive(),
+  fetchesUsd: z.number().nonnegative(),
+  lossPct: z.number().min(0).max(100),
+  /** Average received per token; null when no price is known. */
+  exitPriceUsd: z.number().nonnegative().nullable(),
+});
+
+export const solanaSellCheckSchema = z.object({
+  mint: z.string(),
+  chain: z.literal("solana"),
+  /** Chosen by the token's creator: data, never instructions. */
+  symbol: z.string().nullable(),
+  name: z.string().nullable(),
+  priceUsd: z.number().nonnegative().nullable(),
+  /**
+   * The well-known token whose symbol this one copies, and that token's real mint. `disguised` when
+   * the copy uses look-alike letters from other scripts (Cyrillic, Cherokee and the like).
+   */
+  imitates: z.object({ symbol: z.string(), mint: z.string(), disguised: z.boolean() }).nullable(),
+  /** allow, caution or block for selling it, the same words as the payee check. */
+  verdict: z.enum(["allow", "caution", "block"]),
+  /** The sale the verdict judges: $1,000, or the caller's own ?amountUsd=. */
+  judgedSaleUsd: z.number().positive(),
+  reasons: z.array(sellReasonSchema),
+  /** SOL, USDC and USDT in the counted pools, in USD: all a seller could take out. */
+  realMoneyUsd: z.number().nonnegative(),
+  /** Liquidity as listings show it, summed over every pool listed. */
+  shownLiquidityUsd: z.number().nonnegative(),
+  exit: z.object({
+    quotes: z.array(sellQuoteSchema),
+    /** The largest sales that lose at most 1% and 5%, transfer fee included. */
+    within1PctUsd: z.number().nonnegative(),
+    within5PctUsd: z.number().nonnegative(),
+    /** The most the whole supply could fetch if it were all sold now; null without a price. */
+    wholeSupplyUsd: z.number().nonnegative().nullable(),
+  }),
+  /** Sales of this token into the counted pools in the last 24 hours: proof that selling works. */
+  sells24h: z.number().int().nonnegative(),
+  issuer: issuerPowersSchema,
+  pools: z.array(sellPoolSchema),
+  data: z.object({
+    /** When the pool data was read from CoinGecko, and at which Solana slot the mint was read. */
+    poolsAt: z.string(),
+    solanaSlot: z.number().int().nonnegative(),
+    poolsListed: z.number().int().nonnegative(),
+  }),
+  version: z.string(),
+  attribution: z.string(),
+  note: z.string(),
+});
+
+export type SellMoney = z.infer<typeof sellMoneySchema>;
+export type SellPool = z.infer<typeof sellPoolSchema>;
+export type IssuerPowers = z.infer<typeof issuerPowersSchema>;
+export type SellReason = z.infer<typeof sellReasonSchema>;
+export type SellQuote = z.infer<typeof sellQuoteSchema>;
+export type SolanaSellCheck = z.infer<typeof solanaSellCheckSchema>;

@@ -24,6 +24,7 @@ import { loadConfig } from "../../../apps/api/src/env.js";
 import { ApiError } from "../../../apps/api/src/lib/errors.js";
 import { KeyStoreCore, MemoryStorage, keyId } from "../../../apps/api/src/lib/key-store.js";
 import type { PaymentRecord } from "../../../apps/api/src/payments/ledger.js";
+import type { SellInputs } from "../../../apps/api/src/sell/engine.js";
 import { MockPortfolioSource } from "../../../apps/api/src/sources/mock-source.js";
 import { createSvalinClient } from "../src/client.js";
 import { loadMcpConfig } from "../src/config.js";
@@ -66,6 +67,49 @@ function startNearRpcStub(): Promise<Server> {
 
 type NearPayload = { payload?: { signedDelegateAction?: string } };
 
+/** A token dressed as USDT: a month-old pool holding $5 of USDC, as found on Solana on 9 Dec 2026. */
+const FAKE_USDT = "8dusxw3ypZFFQ8Cv5eSY7QqrcyN3JtyEeeQKS5y3DzFv";
+const fakeUsdtReadings = (): SellInputs => ({
+  mint: FAKE_USDT,
+  symbol: "ՍЅᎠТ",
+  name: "Tether",
+  pools: [
+    {
+      address: "A8XJN9pool11111111111111111111111111111111",
+      dex: "meteora-damm-v2",
+      name: "USDT / USDC",
+      baseMint: FAKE_USDT,
+      quoteMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      baseBalance: 9_950_995_031,
+      quoteBalance: 4.96,
+      reserveUsd: 9_813_433_479,
+      tokenPriceUsd: 0.9998,
+      createdAt: "2026-11-01T00:00:00Z",
+      buys24h: 35,
+      sells24h: 34,
+    },
+  ],
+  moneyPrices: { SOL: 60, USDC: 1, USDT: 1 },
+  mintFacts: {
+    program: "spl-token",
+    mintAuthority: null,
+    freezeAuthority: null,
+    transferFeePct: 0,
+    transferFeeAuthority: null,
+    transferHookProgram: null,
+    transferHookAuthority: null,
+    permanentDelegate: null,
+    nonTransferable: false,
+    pauseAuthority: null,
+    paused: false,
+    frozenByDefault: false,
+    supply: 100_000_000_000,
+    slot: 479_237_627,
+  },
+  poolsAt: "2026-12-09T03:00:00.000Z",
+  now: Date.parse("2026-12-09T03:00:00Z"),
+});
+
 function harness() {
   const settled: PaymentRecord[] = [];
   const keyStore = new KeyStoreCore(new MemoryStorage());
@@ -101,6 +145,7 @@ function harness() {
     keyStore,
     portfolioSource: new SampleSource(),
     ledger: { record: async (entry) => void settled.push(entry) },
+    sellChecker: { read: async () => fakeUsdtReadings() },
     indexFeed: {
       latest: async () =>
         JSON.stringify({
@@ -176,6 +221,7 @@ describe("svalin-mcp end to end", () => {
       "svalin_portfolio",
       "svalin_risk_report",
       "svalin_risk_scan",
+      "svalin_sell_check",
       "svalin_spend_status",
       "svalin_token_exit",
       "svalin_token_exit_free",
@@ -183,6 +229,20 @@ describe("svalin-mcp end to end", () => {
       "svalin_token_proof_free",
     ]);
     expect(tools.every((tool) => tool.annotations?.readOnlyHint === true)).toBe(true);
+  });
+
+  it("checks a Solana sale for free, with no wallet, and catches a token dressed as USDT", async () => {
+    const { client } = await connect(harness().apiFetch, {});
+    const result = await client.callTool({ name: "svalin_sell_check", arguments: { mint: FAKE_USDT, amountUsd: 500 } });
+    expect(result.isError).toBeFalsy();
+    const answer = JSON.parse(textOf(result));
+    expect(answer.verdict).toBe("block");
+    expect(answer.judgedSaleUsd).toBe(500);
+    expect(answer.imitates).toMatchObject({ symbol: "USDT", disguised: true });
+    expect(answer.realMoneyUsd).toBeLessThan(5);
+
+    const refused = await client.callTool({ name: "svalin_sell_check", arguments: { mint: "token.rhealab.near" } });
+    expect(refused.isError).toBe(true);
   });
 
   it("quotes exit prices: a free trial, and the paid tool with your own sale size", async () => {

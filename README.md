@@ -32,7 +32,7 @@ money, inside a contract.
 | Part | What it does | Where |
 | --- | --- | --- |
 | **Svalin Index** | Grades every NEAR token Rhea Finance prices, NEAR and USDC included, A to F by the real money in its pools, with 30 days of price and backing per token. Rebuilt every few hours; one edition a day is sealed on NEAR. From 1 December 2026 a v2 that reads every pool from NEAR at one block, and says why each grade changed, runs on trial beside it. | [`apps/api`](apps/api), [svalin-index](https://github.com/noobshole/svalin-index) |
-| **Checks** | Before paying an address: allow, caution or block. Wallet risk reports, exit prices and grade proofs. From $0.002 a call in USDC over x402 on NEAR or Solana, with 10 free calls a day. | [`apps/api`](apps/api), [`packages/mcp`](packages/mcp) |
+| **Checks** | Before paying an address: allow, caution or block. Wallet risk reports, exit prices, grade proofs, and a free sell check for Solana tokens. From $0.002 a call in USDC over x402 on NEAR or Solana, with 10 free calls a day. | [`apps/api`](apps/api), [`packages/mcp`](packages/mcp) |
 | **Svalin Guard** | A vault contract. The agent's key can only ask; the vault pays, holds or refuses by the owner's rules, on NEAR and on Solana, and buys a token only if its grade is proven against the sealed edition. | [`guard`](guard) |
 | **Website** | A free scan of any address (allow, caution or block for paying it, and a grade for the money it holds), the Index, docs and pricing. | [`apps/web`](apps/web) |
 
@@ -47,6 +47,10 @@ In more detail:
   rated, so a spam-only wallet never shows as an A.
 - **Exit value.** What a NEAR wallet or token would actually fetch if sold now, given the real
   money in each pool.
+- **Solana sell check.** `GET /v1/demo/sell/{mint}` says what selling a Solana token would really
+  fetch, counting only the SOL, USDC and USDT in pools a day old or more that traded in the last 24
+  hours, whether its issuer can stop the sale, and whether its symbol imitates a well-known token.
+  Free. [How it works](#solana-sell-check).
 - **Svalin Index.** Counts only backing that has held for 24 hours, so liquidity added for five
   minutes cannot buy a grade. Each edition records the SHA-256 of its inputs, and anyone can
   rebuild it.
@@ -152,6 +156,7 @@ in it, by rules the owner set.
 | `GET /v1/demo/scan/{address}` | Free, shares the 10 | The check and the risk report together, for one free call. This is what the website's scan shows |
 | `GET /v1/index/near-tokens` · `/v1/index/near-tokens/daily` | Free | The Svalin Index; each token's price and backing, one point a day for 30 days |
 | `GET /v1/demo/exit/{contract}` · `/v1/demo/proof/{contract}` | Free, shares the 10 | Exit prices; a grade with its proof |
+| `GET /v1/demo/sell/{mint}?amountUsd=` | Free, 30 a day of its own | The Solana sell check: allow, caution or block for selling a Solana token, with real money, quotes and the issuer's powers |
 | `GET /v1/portfolio/{address}` | $0.002 | Priced holdings and a risk category per token |
 | `GET /v1/risk/{address}` | $0.002 | Score, grade, exposure metrics and findings |
 | `GET /v1/brief/{address}` | $0.02 | Headline, summary and what the top 3 findings mean |
@@ -228,6 +233,41 @@ sample data, and it refuses to start in production that way.
 
 Found a security issue? Report it privately: see [SECURITY.md](SECURITY.md).
 
+## Solana sell check
+
+Listings add up both sides of a pool and price the token's side at the token's own price, so a pool
+holding billions of a token against $5 lists billions. On 9 December 2026 a token spelling USDT in
+Armenian, Cyrillic and Cherokee letters listed $12.45 billion of liquidity and held $6.30. The sell
+check counts only what a seller could take out, then judges one sale ($1,000, or `?amountUsd=`):
+
+```bash
+curl https://svalin-api.noobshole.workers.dev/v1/demo/sell/JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN
+```
+
+The answer has a verdict with reasons, the real money against the listed liquidity, what $1K, $10K
+and $100K would fetch, the issuer's powers, and every pool read, each counted or left out with the
+reason. Agents get it as the free `svalin_sell_check` tool in `svalin-mcp`. The rules are one pure
+function, documented in [the methodology](docs/RISK_METHODOLOGY.md#solana-sell-check).
+
+How the CoinGecko API is used:
+
+- `/onchain/networks/solana/tokens/{mint}/pools` lists the token's pools with each pool's age, its
+  24-hour buys and sells, its listed liquidity and the token's price in it.
+- `/onchain/networks/solana/pools/multi/{pools}?include_composition=true` gives both sides' balances,
+  read only for pools paired with SOL, USDC or USDT. That balance is the real money.
+- `/onchain/simple/networks/solana/token_price/{mints}` prices SOL, USDC and USDT once per answer.
+- At most three calls per token, and answers are reused for a minute. The CoinGecko reader is one
+  file, [`apps/api/src/sell/coingecko.ts`](apps/api/src/sell/coingecko.ts). Nothing else depends on
+  CoinGecko's formats.
+
+How Solana is used:
+
+- The token's mint is read from Solana with `getAccountInfo`, at a slot every answer names: its mint
+  and freeze authorities, and the Token-2022 extensions that can stop or tax a sale (permanent
+  delegate, transfer fee, transfer hook, pausable, non-transferable, frozen by default).
+- Money is recognised by its mint address on Solana (wrapped SOL, USDC, USDT), never by name, and a
+  symbol that reads as a well-known Solana token's, with a different mint, is flagged.
+
 ## Built at NEAR HACKATHON
 
 Tracks: AI Security & Defense, and Agent Economy.
@@ -266,7 +306,7 @@ How NEAR is used:
 - **Website:** Next.js, React, Tailwind CSS, lucide-react, clsx, tailwind-merge and uqr.
 - **Guard:** near-sdk 5.30.0, serde, sha2, wasi-http-client, p256 (tests only), and a pinned copy
   of NEAR Connect (MIT) on the vault page. The demo agent uses only Node's own modules.
-- **Services:** Helius, FastNEAR, Rhea Finance (formerly Ref Finance), Intear (the Index's prices
+- **Services:** Helius, CoinGecko's onchain API (pool data for the Solana sell check), FastNEAR, Rhea Finance (formerly Ref Finance), Intear (the Index's prices
   while Rhea's API refuses its robot), NearBlocks (the Index's holder counts), the FastNEAR and
   x402.org facilitators, OutLayer, NEAR Chain Signatures, NEAR AI Cloud, Cloudflare Workers and
   GitHub Actions.

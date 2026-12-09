@@ -82,6 +82,12 @@ const envSchema = z.object({
   PRO_SOLANA_RPC_URL: optionalString,
   PRO_NEAR_TX_API_URL: optionalString,
 
+  // The Solana sell check reads pools from CoinGecko's onchain API: the keyed API with a key, the
+  // public GeckoTerminal API without one. It has its own free budget, apart from the 10 shared calls.
+  COINGECKO_API_KEY: optionalString,
+  SELL_REQUESTS_PER_DAY: z.coerce.number().int().nonnegative().default(30),
+  SELL_REQUESTS_PER_DAY_GLOBAL: z.coerce.number().int().nonnegative().default(1500),
+
   DEMO_REQUESTS_PER_DAY: z.coerce.number().int().nonnegative().default(10),
   DEMO_REQUESTS_PER_DAY_GLOBAL: z.coerce.number().int().nonnegative().default(2000),
   // "true" leaves each finding's action line (what it means for the wallet) out of the free risk report; the paid report keeps it.
@@ -214,6 +220,14 @@ export function loadConfig(source: Record<string, string | undefined> = process.
             ? `https://devnet.helius-rpc.com/?api-key=${encodeURIComponent(env.HELIUS_API_KEY)}`
             : "https://api.devnet.solana.com"),
       nearTxApiUrl: (env.PRO_NEAR_TX_API_URL ?? (networks.near === "mainnet" ? fastnearTxApiUrl : "https://tx.test.fastnear.com")).replace(/\/+$/, ""),
+    },
+
+    sell: {
+      coingeckoApiKey: env.COINGECKO_API_KEY,
+      // Mints are read from the same Solana RPC as wallets; Solana's public RPC when none is set.
+      solanaRpcUrl: heliusRpcUrl ?? "https://api.mainnet-beta.solana.com",
+      perDay: env.SELL_REQUESTS_PER_DAY,
+      perDayGlobal: env.SELL_REQUESTS_PER_DAY_GLOBAL,
     },
 
     demo: {

@@ -357,6 +357,73 @@ The free demo (`/v1/demo/check/{address}`, and the free scan `/v1/demo/scan/{add
 read the payer's history, the costly part of a check, so it does not catch look-alikes and says so
 in its reasons. The paid check does.
 
+## Solana sell check
+
+`GET /v1/demo/sell/{mint}` (version `2026-12.1`, `apps/api/src/sell/`) answers one question about a
+Solana token: if I sell it now, what would I really get, and can anyone stop me? It is free, with
+its own daily allowance (30 per visitor) apart from the other free calls. The rules are one pure
+function (`engine.ts`). Two readers gather its inputs, each answer carries the time and the Solana
+slot they were read at, and the readings are reused for one minute.
+
+**Inputs.** The token's mint account, read from Solana (`getAccountInfo`, through Helius in
+production). The first 20 pools CoinGecko's onchain API lists for the token, with each pool's
+24-hour buys and sells and its listed liquidity. Both sides' token balances, read for the pools
+paired with money only (`include_composition`). One USD price each for SOL, USDC and USDT, read
+once per answer and reused for a minute. The CoinGecko reader (`coingecko.ts`) is the only part
+that knows CoinGecko's formats, so a reader of pools straight from Solana can replace it.
+
+**Real money.** Money is wrapped SOL, USDC or USDT, recognised by mint address
+(`SOLANA_SELL_MONEY`), never by name. A pool's real money is the money side's balance times that
+money's price: what a seller could actually take out of it. The token's own side never counts.
+Listed liquidity adds both sides, the token's at its own quoted price, so a pool holding billions
+of a token against $5 can list billions. Only real money is counted, in pools that are:
+
+| Pool | Counted |
+| --- | --- |
+| Paired with SOL, USDC or USDT, with a balance read | yes, unless one of the rows below |
+| Paired with another token | no (`no-money`) |
+| Less than 24 hours old, or of unknown age | no (`newer-than-a-day`), the same 24-hour hold as the Index |
+| No trades at all in the last 24 hours | no (`no-trades-in-24h`): money nobody can reach is not money a seller can count on |
+
+The counted pools' real money B is treated as one constant-product pool, by the same formula as
+the NEAR exit prices: a sale of s fetches s·B/(B+s). A transfer fee f (below) is taken off first:
+the sale fetches s(1−f)·B/(B+s(1−f)). Quotes are at $1K, $10K and $100K, plus the caller's own
+`?amountUsd=`. The largest sale losing at most L is B(L−f)/((1−L)(1−f)), so none when the fee is
+already L or more. The token's price is its price in the counted pool with the most real money,
+not in the pool listed first, since listings sort by listed liquidity, which a fake pool can top.
+
+**The issuer's powers**, read from the mint: a mint authority, a freeze authority, and the
+Token-2022 extensions permanent delegate, transfer fee (the higher of the current and the scheduled
+fee), transfer hook, pausable, non-transferable and default account state (frozen). A fee or hook
+that is configured but switched off still counts, because its authority can switch it on.
+
+**Look-alike symbols.** Anyone can name a Solana token anything. The symbol is folded the way a
+reader sees it: NFKC (full-width and mathematical letters), then Cyrillic, Greek, Armenian,
+Cherokee and small-capital letters that read as Latin ones, and 0, 1 and 5 as O, I and S. If it
+then reads as a curated Solana token's symbol (`knownTokens`) but the mint is different, the token
+imitates that one.
+
+| Signal | Verdict |
+| --- | --- |
+| The symbol reads as a known token's only once look-alike letters are folded (`ՍЅᎠТ` for USDT) | block |
+| Non-transferable, or the issuer has paused transfers | block, and every quote is $0 |
+| No counted pool | block |
+| The judged sale ($1,000, or `?amountUsd=`) keeps under half its value | block |
+| It keeps under 95% | caution |
+| A plain copy of a known token's symbol, with a different mint | caution |
+| A freeze authority, a permanent delegate, a pause authority, a transfer hook, a transfer fee, accounts frozen by default, or a mint authority | caution each |
+| A configured transfer hook or fee that is switched off, while its authority remains | caution |
+| Nobody sold into the counted pools in the last 24 hours | caution |
+| More real money in uncounted pools (idle, or under a day old) than in counted ones, and at least $1,000 | caution |
+| Listed liquidity at least 10 times the real money, and at least $10,000 | caution |
+| Otherwise | allow |
+
+It is facts about selling, not advice to buy or sell. The data was checked against three tokens on
+9 December 2026: JUP (allow, about $1.04M of real money in 20 pools), a token spelling USDT in
+Armenian, Cyrillic and Cherokee letters whose pools listed $12.45 billion of liquidity and held
+$6.30 (block), and ZOTH, whose only pool held about $60,000 of SOL that nobody had traded against
+in a day, and which a real route sold for less than a cent on 3 December (block).
+
 ## Known limitations
 
 - Prices come from the data provider. On NEAR the pool check bounds what a thinly traded token
@@ -367,6 +434,13 @@ in its reasons. The paid check does.
 - Exit value and exit prices model a token's Rhea pools as one constant-product pool. Concentrated
   liquidity can fill a small sale better and a large one worse than that, and a token that also
   trades on other chains or exchanges could fetch more there.
+- The Solana sell check sees the first 20 pools CoinGecko lists for a token, and treats
+  concentrated-liquidity pools (Orca, Raydium CLMM, Meteora DLMM) as constant-product ones. Both
+  make it cautious: checked against live swap routes on 9 December 2026, it put the loss higher
+  than the routes did for every sale tried, close for thin tokens and well above for deep ones such
+  as JUP and PYUSD. A pool's trades in the last 24 hours show that someone could trade in it, not
+  that every seller can. It does not know who holds the rest of the supply, or whether a large
+  holder would sell first.
 - Positions inside DeFi protocols (LP tokens, lending deposits, perps) are only seen if they are
   held as fungible tokens with a price.
 - The registry is hand-curated. Expanding it improves categorisation.
