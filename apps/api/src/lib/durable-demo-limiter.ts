@@ -68,6 +68,8 @@ export class DurableDemoLimiter implements DemoLimiter {
     private readonly perDay: number,
     private readonly perDayGlobal: number,
     private readonly now: () => number = Date.now,
+    /** Each name is its own object with its own counts: "demo" for the shared free calls, "sell" for the sell check. */
+    private readonly objectName = "demo",
   ) {}
 
   async check(key: string): Promise<DemoCheck> {
@@ -75,7 +77,7 @@ export class DurableDemoLimiter implements DemoLimiter {
     const until = Math.max(this.refused.get(key) ?? 0, this.refused.get(EVERYONE) ?? 0);
     if (until > now) return { retryAfter: Math.ceil((until - now) / 1000), remaining: 0 };
     try {
-      const stub = this.namespace.get(this.namespace.idFromName("demo"));
+      const stub = this.namespace.get(this.namespace.idFromName(this.objectName));
       const response = await stub.fetch("https://demo-limiter/check", {
         method: "POST",
         body: JSON.stringify({ key, perDay: this.perDay, perDayGlobal: this.perDayGlobal } satisfies CheckRequest),

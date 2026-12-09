@@ -10,6 +10,7 @@ import { ProReminder, useProPass } from "@/components/pro-status";
 import { RiskReportView, checkedAt, gradeSentence } from "@/components/risk-report";
 import { ScanForm } from "@/components/scan-form";
 import { Seal } from "@/components/seal";
+import { SellCheckSection } from "@/components/sell-check";
 import { getScan, type ReportProblem, type ScanResult as ScanAnswer } from "@/lib/api";
 import { gradeTone } from "@/lib/grades";
 import { isRunning } from "@/lib/pro";
@@ -71,6 +72,8 @@ export function ScanResult() {
   const scan = result?.ok ? result : null;
   const verdict = scan ? verdictStyle[scan.check.verdict] : null;
   const label = scan ? gradeLabel(scan) : null;
+  // A Solana token has no portfolio: what selling it would fetch takes that place.
+  const solanaToken = scan?.reportProblem?.token?.chain === "solana" ? scan.reportProblem.token.address : null;
 
   return (
     <main className="page main">
@@ -104,18 +107,22 @@ export function ScanResult() {
                 <CheckView check={result.check} />
               </section>
 
-              <section aria-label={label?.heading ?? "Portfolio"} className="grid gap-6">
-                <div className="grid gap-2">
-                  <h2 className="title">
-                    {label?.heading ?? "Portfolio"}
-                    {label && label.kind !== "none" ? (
-                      <span className={cn("ml-3", gradeTone[label.grade])}>{label.grade}</span>
-                    ) : null}
-                  </h2>
-                  {result.report ? <p className="text-mutedForeground">{gradeSentence(result.report)}</p> : null}
-                </div>
-                {result.report ? <RiskReportView report={result.report} /> : <NoReport problem={result.reportProblem} />}
-              </section>
+              {solanaToken ? (
+                <SellCheckSection mint={solanaToken} />
+              ) : (
+                <section aria-label={label?.heading ?? "Portfolio"} className="grid gap-6">
+                  <div className="grid gap-2">
+                    <h2 className="title">
+                      {label?.heading ?? "Portfolio"}
+                      {label && label.kind !== "none" ? (
+                        <span className={cn("ml-3", gradeTone[label.grade])}>{label.grade}</span>
+                      ) : null}
+                    </h2>
+                    {result.report ? <p className="text-mutedForeground">{gradeSentence(result.report)}</p> : null}
+                  </div>
+                  {result.report ? <RiskReportView report={result.report} /> : <NoReport problem={result.reportProblem} />}
+                </section>
+              )}
 
               <FreeCallsLeft usage={result} />
             </>
@@ -145,7 +152,7 @@ const scanGives: { title: string; body: ReactNode }[] = [
   },
   {
     title: "What it would sell for",
-    body: "On NEAR, what the holdings would really fetch today. A token with a thin market can be worth far less than its listed price.",
+    body: "On NEAR, what the holdings would really fetch today. Paste a Solana token instead and it shows what selling it would fetch, and whether its issuer can stop the sale.",
   },
   {
     title: "Your recent payments",

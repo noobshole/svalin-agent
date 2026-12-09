@@ -22,6 +22,7 @@ per-call limit and a session budget. Svalin never holds your funds and can never
 | `svalin_token_exit_free` | free, 10 a day (shared) | The same at $1K, $10K and $100K as a free trial |
 | `svalin_token_proof` | $0.002 | A NEAR token's liquidity grade with a Merkle proof against the newest edition sealed on NEAR, ready for a Svalin Guard vault or the registry's `verify` |
 | `svalin_token_proof_free` | free, 10 a day (shared) | The same as a free trial |
+| `svalin_sell_check` | free, 30 a day (its own) | Before buying, accepting or selling a Solana token: what selling it would really fetch, whether its issuer can stop the sale, and whether it imitates a known token. Allow, caution or block for $1,000 or your own amount |
 | `svalin_check_x402_payment` | free, or one check ($0.002) with a wallet | Before paying **any** x402 service: allow, caution or block (see [Payment guard](#payment-guard)) |
 | `svalin_spend_status` | free | Paying wallet, amount spent, budget remaining, payee memory file |
 

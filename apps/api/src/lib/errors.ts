@@ -37,7 +37,7 @@ export function tokenAddressError(token: TokenNotice, explanation?: string): Api
   } else if (token.chain === "near") {
     hint = "It is one of the trusted tokens Svalin values others against, counted at full value in reports.";
   } else {
-    hint = "Svalin Index grades cover NEAR tokens so far.";
+    hint = `What selling it would really fetch, and whether its issuer can stop the sale: GET /v1/demo/sell/${token.address} (free).`;
   }
   return new ApiError(422, "token_address", `This is ${what}, not a wallet. Send the address of a wallet that holds it.`, hint, token);
 }

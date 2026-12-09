@@ -2,9 +2,11 @@ import {
   addressScanSchema,
   apiErrorSchema,
   serviceInfoSchema,
+  solanaSellCheckSchema,
   type RecipientCheck,
   type RiskReport,
   type ServiceInfo,
+  type SolanaSellCheck,
   type TokenNotice,
 } from "@svalin-agent/shared";
 
@@ -101,5 +103,28 @@ export async function getScan(address: string, signal?: AbortSignal, payer?: str
   } catch (error) {
     if (signal?.aborted) throw error;
     return { ok: false, status: 503, message: "The Svalin API is unreachable right now. Try again in a minute." };
+  }
+}
+
+export type SellResult =
+  | { ok: true; sell: SolanaSellCheck; freeLeft: number | null }
+  | { ok: false; status: number; message: string; hint?: string };
+
+/**
+ * The Solana sell check for a token mint, from the browser: what selling it would really fetch, and
+ * whether its issuer can stop the sale. Free, with its own daily allowance apart from the scans.
+ */
+export async function getSellCheck(mint: string, signal?: AbortSignal): Promise<SellResult> {
+  try {
+    const response = await fetch(`${API_BASE_URL}/v1/demo/sell/${encodeURIComponent(mint)}`, { signal });
+    const body: unknown = await response.json();
+    if (!response.ok) {
+      const { message, hint } = problemOf(response.status, body);
+      return { ok: false, status: response.status, message, hint };
+    }
+    return { ok: true, sell: solanaSellCheckSchema.parse(body), freeLeft: headerCount(response, "X-Free-Remaining") };
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    return { ok: false, status: 503, message: "The sell check is unreachable right now. Try again in a minute." };
   }
 }

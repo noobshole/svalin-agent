@@ -82,6 +82,15 @@ export default async function RoutesPage() {
               </td>
               <td>A NEAR token’s exit prices at $1K, $10K and $100K. Uses the same free calls</td>
             </tr>
+            <tr>
+              <td>
+                <code>GET /v1/demo/sell/{"{mint}"}</code>
+              </td>
+              <td>
+                The <Link href="/docs/sell-check">Solana sell check</Link>. What selling a Solana token would really fetch, and whether its issuer can stop the
+                sale. 30 a day, apart from the other free calls
+              </td>
+            </tr>
           </tbody>
         </table>
       </div>

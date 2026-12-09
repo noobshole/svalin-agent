@@ -1,0 +1,85 @@
+{
+ "data": [
+  {
+   "id": "solana_EDJdCNijPJwEL28mHWQteNDoRC1RfZG1iqB5XezW9bp7",
+   "type": "pool",
+   "attributes": {
+    "address": "EDJdCNijPJwEL28mHWQteNDoRC1RfZG1iqB5XezW9bp7",
+    "base_token_balance": "687919353.575434",
+    "quote_token_balance": "1036093770.48029"
+   }
+  },
+  {
+   "id": "solana_A8XJN91vJCSMcEqoNXT5UmiupLV1BSTCQwZi5JAmm6ZF",
+   "type": "pool",
+   "attributes": {
+    "address": "A8XJN91vJCSMcEqoNXT5UmiupLV1BSTCQwZi5JAmm6ZF",
+    "base_token_balance": "9950995031.46721",
+    "quote_token_balance": "4.962882"
+   }
+  },
+  {
+   "id": "solana_5xHphsZXu8eLUtbZgphES21pA1ixViYje7SHMGSN7SXb",
+   "type": "pool",
+   "attributes": {
+    "address": "5xHphsZXu8eLUtbZgphES21pA1ixViYje7SHMGSN7SXb",
+    "base_token_balance": "818082642.814484",
+    "quote_token_balance": "0.019394278"
+   }
+  },
+  {
+   "id": "solana_83MTNoaJQ23wufWGb5FpydvR9SbWhYD1dzCG1TUqdTET",
+   "type": "pool",
+   "attributes": {
+    "address": "83MTNoaJQ23wufWGb5FpydvR9SbWhYD1dzCG1TUqdTET",
+    "base_token_balance": "151587052.83915",
+    "quote_token_balance": "0.182711"
+   }
+  },
+  {
+   "id": "solana_Gv45fuJQdDFE7Chw1vp8ChoUj34AoxDnp7CGCLfWyce5",
+   "type": "pool",
+   "attributes": {
+    "address": "Gv45fuJQdDFE7Chw1vp8ChoUj34AoxDnp7CGCLfWyce5",
+    "base_token_balance": "100002.904209",
+    "quote_token_balance": "0.457773"
+   }
+  },
+  {
+   "id": "solana_B3jBgX9HwxkWAW5TdevgVdGsn2Md2fD19em4BhBEHYzC",
+   "type": "pool",
+   "attributes": {
+    "address": "B3jBgX9HwxkWAW5TdevgVdGsn2Md2fD19em4BhBEHYzC",
+    "base_token_balance": "5062.60977",
+    "quote_token_balance": "6894.920311"
+   }
+  },
+  {
+   "id": "solana_6jfzqNdq79jDgfLS9TGAYAtPurpxDpn2ErGC4UJ16BDp",
+   "type": "pool",
+   "attributes": {
+    "address": "6jfzqNdq79jDgfLS9TGAYAtPurpxDpn2ErGC4UJ16BDp",
+    "base_token_balance": "128.841257",
+    "quote_token_balance": "0.000009"
+   }
+  },
+  {
+   "id": "solana_BeM5XGab7y13XNoZS3b7qwn6ruu4vNWBbevtnxd7CNfp",
+   "type": "pool",
+   "attributes": {
+    "address": "BeM5XGab7y13XNoZS3b7qwn6ruu4vNWBbevtnxd7CNfp",
+    "base_token_balance": "500006.408916",
+    "quote_token_balance": "6.940005"
+   }
+  },
+  {
+   "id": "solana_FXDQDgQ5yrKckaC74TK1cYAPT132YPt5JStECuoSzKPw",
+   "type": "pool",
+   "attributes": {
+    "address": "FXDQDgQ5yrKckaC74TK1cYAPT132YPt5JStECuoSzKPw",
+    "base_token_balance": "0.0",
+    "quote_token_balance": "0.0"
+   }
+  }
+ ]
+}

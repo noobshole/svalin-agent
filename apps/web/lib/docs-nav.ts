@@ -15,6 +15,7 @@ export const DOC_GROUPS: { name: string; links: DocLink[] }[] = [
     links: [
       { href: "/docs/wallet-scan", label: "Risk report" },
       { href: "/docs/check", label: "Payee check" },
+      { href: "/docs/sell-check", label: "Solana sell check" },
       { href: "/docs/svalin-index", label: "Svalin Index" },
       { href: "/docs/guard", label: "Svalin Guard" },
       { href: "/docs/guard/walkthrough", label: "Make your first vault" },

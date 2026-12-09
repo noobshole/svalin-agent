@@ -53,6 +53,26 @@ describe("Durable Object demo limiter", () => {
     expect(await isolateB.check("1.1.1.1")).toEqual({ retryAfter: null, remaining: 2 });
   });
 
+  it("keeps the sell check's allowance in its own object, apart from the free calls", async () => {
+    const now = () => Date.UTC(2026, 11, 9, 10, 0);
+    const objects = new Map<string, DemoLimiterObject>();
+    const namespace: DemoLimiterNamespace = {
+      idFromName: (name) => name,
+      get: (id) => {
+        const name = String(id);
+        if (!objects.has(name)) objects.set(name, new DemoLimiterObject({ storage: memoryStorage() }, undefined, now));
+        const object = objects.get(name)!;
+        return { fetch: (input, init) => object.fetch(new Request(input, init)) };
+      },
+    };
+    const demo = new DurableDemoLimiter(namespace, 1, 100, now);
+    const sell = new DurableDemoLimiter(namespace, 2, 100, now, "sell");
+    expect((await demo.check("1.1.1.1")).retryAfter).toBeNull();
+    expect((await demo.check("1.1.1.1")).retryAfter).not.toBeNull();
+    expect(await sell.check("1.1.1.1")).toEqual({ retryAfter: null, remaining: 1 });
+    expect([...objects.keys()].sort()).toEqual(["demo", "sell"]);
+  });
+
   it("enforces the global daily cap, then starts a fresh day with empty storage", async () => {
     let now = 5_000_000;
     const { namespace, storage } = sharedNamespace(() => now);

@@ -1,10 +1,12 @@
 import {
   AGENT_KEY_PREFIX,
   PRO_CODE_PREFIX,
+  SOLANA_SELL_MONEY,
   SVALIN_KEY_PATTERN,
   detectAddressFamily,
   isNearAccountId,
   isProCode,
+  isSolanaAddress,
   keyPlanSchema,
   newSvalinKey,
   proPlanSchema,
@@ -57,6 +59,10 @@ import { tokenExit } from "./ratings/exit-prices.js";
 import { NEAR_TOKEN_METHODOLOGY, NEAR_TOKEN_METHODOLOGY_V2, NEAR_TOKEN_TRIAL_STARTS } from "./ratings/near-tokens.js";
 import { assessRecipient } from "./risk/check.js";
 import { buildRiskReport } from "./risk/engine.js";
+import { CoinGeckoPools } from "./sell/coingecko.js";
+import { assessSale, type SellInputs } from "./sell/engine.js";
+import { base58Bytes } from "./sell/mint.js";
+import { SolanaSellChecker } from "./sell/sell-check.js";
 import { ChainRouterSource } from "./sources/chain-router-source.js";
 import { HeliusPortfolioSource } from "./sources/helius-source.js";
 import { RemoteIndexFeed, indexedToken, type IndexFeed } from "./sources/index-feed.js";
@@ -89,6 +95,10 @@ export type AppDependencies = {
   keyStore?: KeyStore;
   /** Looks up Pro payments on-chain; tests inject their own. */
   proPayments?: ProPaymentFinder;
+  /** Reads what the Solana sell check needs (CoinGecko pools, Solana mints); tests inject their own. */
+  sellChecker?: Pick<SolanaSellChecker, "read">;
+  /** The sell check's own free budget, apart from the shared free calls; in memory by default. */
+  sellLimiter?: DemoLimiter;
   /** Counts of requests per route and outcome (Cloudflare Workers use Analytics Engine); none by default. */
   usage?: UsageRecorder;
 };
@@ -125,10 +135,14 @@ const DEMO_PREFIXES = ["/v1/demo/risk/", "/v1/demo/check/", "/v1/demo/scan/", "/
 const CHECK_PREFIXES = ["/v1/check/", "/v1/scan/", "/v1/demo/check/", "/v1/demo/scan/"];
 const EXIT_PREFIXES = ["/v1/exit/", "/v1/demo/exit/"];
 const PROOF_PREFIXES = ["/v1/proof/", "/v1/demo/proof/"];
+/** The Solana sell check: free, with its own daily budget, so it is not one of DEMO_PREFIXES. */
+const SELL_PREFIX = "/v1/demo/sell/";
+/** A sell check is reused for a minute: pools move, but not every second for this purpose. */
+const SELL_CACHE_MS = 60_000;
 /** Reasons that make a recipient check a caught look-alike. */
 const LOOKALIKE_REASONS = new Set(["lookalike", "imitates-known"]);
 const nameRoute = routeNamer(
-  [...PAID_PREFIXES, ...DEMO_PREFIXES],
+  [...PAID_PREFIXES, ...DEMO_PREFIXES, SELL_PREFIX],
   [
     "/",
     "/openapi.json",
@@ -186,6 +200,12 @@ export function createApp(config: AppConfig, deps: AppDependencies = {}) {
       trustedProxyHops: config.demo.trustedProxyHops,
       forwardingSecret: config.demo.forwardingSecret,
     });
+
+  const sellChecker =
+    deps.sellChecker ??
+    new SolanaSellChecker(new CoinGeckoPools(config.sell.coingeckoApiKey), new HeliusPortfolioSource(config.sell.solanaRpcUrl));
+  const sellLimiter = deps.sellLimiter ?? new DemoRateLimiter(config.sell.perDay, config.sell.perDayGlobal);
+  const sellCache = new TtlCache<SellInputs>(SELL_CACHE_MS);
 
   const getOverview = (address: string) => cache.getOrCompute(address, () => source.getOverview(address));
 
@@ -459,6 +479,21 @@ export function createApp(config: AppConfig, deps: AppDependencies = {}) {
     return c.json(await gradeProof(c.req.param("address")));
   });
 
+  // The Solana sell check: what selling a Solana token would really fetch, and whether its issuer
+  // can stop the sale. Free, with its own daily budget. The address is checked before a call is used.
+  app.get("/v1/demo/sell/:mint", async (c) => {
+    const mint = sellMint(c.req.param("mint"));
+    const saleUsd = exitSaleQuery(c, true);
+    const { retryAfter, remaining } = await sellLimiter.check(clientIp(c));
+    c.header("X-Free-Remaining", String(remaining));
+    if (retryAfter !== null) {
+      c.header("Retry-After", String(retryAfter));
+      throw new ApiError(429, "sell_limit_reached", `You have used today's ${config.sell.perDay} free sell checks. They come back at 00:00 UTC.`);
+    }
+    // The readings are reused for a minute; the rules run for each request's own sale size.
+    return c.json(assessSale(await sellCache.getOrCompute(mint, () => sellChecker.read(mint)), saleUsd));
+  });
+
   /* --------------------------------- paid ---------------------------------- */
 
   app.get("/v1/portfolio/:address", async (c) => c.json(await getOverview(c.req.param("address"))));
@@ -682,6 +717,15 @@ export function createApp(config: AppConfig, deps: AppDependencies = {}) {
   /** A NEAR token in the latest Index edition, or the 4xx (or 503) that says why there is none. */
   async function gradedToken(raw: string) {
     const contract = raw.trim().toLowerCase();
+    // A Solana mint lower-cased can pass for a NEAR name, so it is told apart by its capitals first.
+    if (detectAddressFamily(raw.trim()) === "solana") {
+      throw new ApiError(
+        400,
+        "invalid_contract",
+        "Not a NEAR token contract.",
+        "Exit prices cover NEAR tokens. For a Solana token, GET /v1/demo/sell/{mint} says what selling it would really fetch (free).",
+      );
+    }
     if (!isNearAccountId(contract)) {
       throw new ApiError(400, "invalid_contract", "Not a NEAR token contract.", "Exit prices cover NEAR tokens, for example token.rhealab.near (RHEA).");
     }
@@ -933,6 +977,22 @@ function lastPathSegment(path: string): string {
   } catch {
     throw new ApiError(400, "invalid_address", "Not a valid Solana address or NEAR account ID.");
   }
+}
+
+/** A Solana token mint for the sell check, or the 400 that says what to ask instead. */
+function sellMint(raw: string): string {
+  const mint = raw.trim();
+  if (isNearAccountId(mint.toLowerCase()) && !isSolanaAddress(mint)) {
+    throw new ApiError(400, "not_solana", "The sell check covers Solana tokens.", "For a NEAR token, GET /v1/demo/exit/{contract} gives its exit prices.");
+  }
+  if (!isSolanaAddress(mint) || base58Bytes(mint) !== 32) {
+    throw new ApiError(400, "invalid_address", "Not a valid Solana address.", "Pass the token's mint address.");
+  }
+  const money = (SOLANA_SELL_MONEY as Record<string, string>)[mint];
+  if (money) {
+    throw new ApiError(400, "is_money", `${money} is the money other tokens are sold for.`, "The sell check is for the tokens you would sell for it.");
+  }
+  return mint;
 }
 
 function assertServableAddress(address: string, source: PortfolioSource) {

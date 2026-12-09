@@ -1,0 +1,171 @@
+"use client";
+
+import type { SellPool, SolanaSellCheck } from "@svalin-agent/shared";
+import Link from "next/link";
+import { useEffect, useState } from "react";
+
+import { checkedAt } from "@/components/risk-report";
+import { getSellCheck, type SellResult } from "@/lib/api";
+import { cn } from "@/lib/utils/cn";
+import { formatCompactUsd, formatUsd, typeset } from "@/lib/utils/formatting";
+
+/* Colour only carries meaning here: the verdict and each reason's severity. */
+const verdictStyle: Record<SolanaSellCheck["verdict"], { label: string; text: string }> = {
+  allow: { label: "Allow", text: "text-riskLow" },
+  caution: { label: "Caution", text: "text-riskMedium" },
+  block: { label: "Block", text: "text-riskHigh" },
+};
+
+const severityStyle: Record<SolanaSellCheck["reasons"][number]["severity"], { label: string; text: string }> = {
+  block: { label: "Block", text: "text-riskHigh" },
+  caution: { label: "Caution", text: "text-riskMedium" },
+};
+
+const leftOutLabel: Record<Exclude<SellPool["leftOut"], "no-money" | undefined>, string> = {
+  "newer-than-a-day": "Under a day old, not counted",
+  "no-trades-in-24h": "No trades in 24 hours, not counted",
+};
+
+/** Whether a pool's money counts, and if not, why. */
+function poolStatus(pool: SellPool) {
+  if (pool.counted) return "Counted";
+  if (pool.leftOut === "no-money" || !pool.leftOut) return pool.money ? `Holds no ${pool.money}` : "Not paired with SOL, USDC or USDT";
+  return leftOutLabel[pool.leftOut];
+}
+
+/** The most pools listed under a sell check; the API returns up to 20. */
+const POOLS_SHOWN = 6;
+
+function summary(sell: SolanaSellCheck) {
+  const sale = formatUsd(sell.judgedSaleUsd);
+  if (sell.verdict === "allow") return `A ${sale} sale keeps most of its value, and nothing found lets the issuer stop it.`;
+  if (sell.verdict === "caution") return `A ${sale} sale works today. Read the reasons before you rely on it.`;
+  return "Don’t count on selling this token.";
+}
+
+/** A Solana token on the scan page: what selling it would really fetch, and whether its issuer can stop the sale. */
+export function SellCheckSection({ mint }: { mint: string }) {
+  const [result, setResult] = useState<SellResult | null>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setResult(null);
+    getSellCheck(mint, controller.signal).then(setResult, () => undefined);
+    return () => controller.abort();
+  }, [mint]);
+
+  const verdict = result?.ok ? verdictStyle[result.sell.verdict] : null;
+
+  return (
+    <section aria-label="Selling this token" className="grid gap-6">
+      <div className="grid gap-2">
+        <h2 className="title">
+          Selling this token
+          {verdict ? <span className={cn("ml-3", verdict.text)}>{verdict.label}</span> : null}
+        </h2>
+        {result?.ok ? <p className="text-mutedForeground">{summary(result.sell)}</p> : null}
+      </div>
+
+      {result === null ? (
+        <div aria-busy="true" aria-label="Reading its pools" className="grid gap-4">
+          {[0, 1, 2, 3].map((row) => (
+            <div className="h-7 animate-pulse bg-surface2" key={row} />
+          ))}
+        </div>
+      ) : result.ok ? (
+        <SellView freeLeft={result.freeLeft} sell={result.sell} />
+      ) : (
+        <div className="notice">
+          <p className="text-lg">{typeset(result.message)}</p>
+          {result.hint ? <p className="text-sm text-mutedForeground">{typeset(result.hint)}</p> : null}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function SellView({ sell, freeLeft }: { sell: SolanaSellCheck; freeLeft: number | null }) {
+  const facts = [
+    { label: "SOL, USDC and USDT a seller could take out", value: formatUsd(sell.realMoneyUsd) },
+    { label: "Liquidity as listings show it", value: formatCompactUsd(sell.shownLiquidityUsd) },
+    { label: "Sales into those pools in the last 24 hours", value: sell.sells24h.toLocaleString("en-US") },
+    ...sell.exit.quotes.map((quote) => ({
+      label: `Selling ${formatUsd(quote.saleUsd)}`,
+      value: `${formatUsd(quote.fetchesUsd)}${quote.lossPct >= 0.05 ? `, ${quote.lossPct.toFixed(1)}% lost` : ""}`,
+    })),
+    { label: "Largest sale losing 1% or less", value: formatUsd(sell.exit.within1PctUsd) },
+  ];
+  const pools = sell.pools.slice(0, POOLS_SHOWN);
+
+  return (
+    <div className="grid gap-10">
+      <div className="border-b border-border">
+        {sell.reasons.length > 0 ? (
+          <ul aria-label="Reasons">
+            {sell.reasons.map((reason) => (
+              <li className="grid items-baseline gap-x-4 gap-y-1 border-t border-border py-4 sm:grid-cols-[5.5rem_minmax(0,1fr)]" key={reason.code}>
+                <span className={cn("text-sm", severityStyle[reason.severity].text)}>{severityStyle[reason.severity].label}</span>
+                <span className="min-w-0 [overflow-wrap:anywhere]">{typeset(reason.message)}</span>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        <dl>
+          {facts.map((fact) => (
+            <div className="line" key={fact.label}>
+              <dt className="text-mutedForeground">{fact.label}</dt>
+              <dd className="text-lg">{fact.value}</dd>
+            </div>
+          ))}
+        </dl>
+      </div>
+
+      {pools.length > 0 ? (
+        <div className="grid gap-3">
+          <h3 className="text-lg">Its pools</h3>
+          <ul aria-label="Pools" className="border-b border-border">
+            {pools.map((pool) => (
+              <li className="grid gap-1 border-t border-border py-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-x-6" key={pool.address}>
+                <span className="min-w-0">
+                  {pool.pair || "Unnamed pool"} <span className="text-mutedForeground">on {pool.dex}</span>
+                  <span className="block text-sm text-mutedForeground">{poolStatus(pool)}</span>
+                </span>
+                <span className="text-sm tabular-nums sm:text-right">
+                  {formatUsd(pool.realMoneyUsd)} real
+                  <span className="block text-mutedForeground">{formatCompactUsd(pool.shownUsd)} listed</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+          {sell.pools.length > POOLS_SHOWN ? (
+            <p className="text-sm text-mutedForeground">And {sell.pools.length - POOLS_SHOWN} more. The API returns every pool it read.</p>
+          ) : null}
+        </div>
+      ) : null}
+
+      <div className="grid gap-2 text-sm text-mutedForeground">
+        <p>
+          Pool data from{" "}
+          <a className="link text-foreground" href="https://www.coingecko.com/en/api" rel="noreferrer" target="_blank">
+            CoinGecko
+          </a>
+          , read {checkedAt(sell.data.poolsAt)}. The issuer’s powers were read from the token’s mint on Solana, at slot{" "}
+          {sell.data.solanaSlot.toLocaleString("en-US")}.
+        </p>
+        <p>
+          An estimate from the SOL, USDC and USDT in its pools that are a day old or more and traded in the last 24 hours. Real sales depend on the route.
+          Symbols and pool names are chosen by whoever made the token. Not financial advice.{" "}
+          <Link className="link text-foreground" href="/docs/sell-check">
+            How it works
+          </Link>
+        </p>
+        {freeLeft !== null ? (
+          <p>
+            {freeLeft === 0 ? "No free sell checks left today" : `${freeLeft} free sell check${freeLeft === 1 ? "" : "s"} left today`}, apart from your
+            scans. They come back at midnight UTC.
+          </p>
+        ) : null}
+      </div>
+    </div>
+  );
+}

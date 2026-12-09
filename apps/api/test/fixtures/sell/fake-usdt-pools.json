@@ -1,0 +1,465 @@
+{
+ "data": [
+  {
+   "id": "solana_EDJdCNijPJwEL28mHWQteNDoRC1RfZG1iqB5XezW9bp7",
+   "type": "pool",
+   "attributes": {
+    "address": "EDJdCNijPJwEL28mHWQteNDoRC1RfZG1iqB5XezW9bp7",
+    "name": "ՍЅᎠТ / ՍЅᎠТ",
+    "pool_created_at": "2026-11-30T16:46:49Z",
+    "token_price_usd": "0.9994769889",
+    "base_token_price_usd": "0.9994769889",
+    "quote_token_price_usd": "0.99576849932025439134409377210868866435544843383603563501643761",
+    "reserve_in_usd": "1696784135.0182",
+    "transactions": {
+     "h24": {
+      "buys": 11,
+      "sells": 4,
+      "buyers": 10,
+      "sellers": 3,
+      "unique_traders": 12
+     }
+    }
+   },
+   "relationships": {
+    "base_token": {
+     "data": {
+      "id": "solana_8dusxw3ypZFFQ8Cv5eSY7QqrcyN3JtyEeeQKS5y3DzFv",
+      "type": "token"
+     }
+    },
+    "quote_token": {
+     "data": {
+      "id": "solana_6FUsoDDeG9gUY5taoYoMdhU8hDR2BdDS6oy5GogAuJjD",
+      "type": "token"
+     }
+    },
+    "dex": {
+     "data": {
+      "id": "meteora-damm-v2",
+      "type": "dex"
+     }
+    }
+   }
+  },
+  {
+   "id": "solana_A8XJN91vJCSMcEqoNXT5UmiupLV1BSTCQwZi5JAmm6ZF",
+   "type": "pool",
+   "attributes": {
+    "address": "A8XJN91vJCSMcEqoNXT5UmiupLV1BSTCQwZi5JAmm6ZF",
+    "name": "ՍЅᎠТ / USDC",
+    "pool_created_at": "2026-11-29T23:18:25Z",
+    "token_price_usd": "0.9997967496",
+    "base_token_price_usd": "0.9997967496",
+    "quote_token_price_usd": "1.0017299865370395355005158194437471460951030077095865234431134",
+    "reserve_in_usd": "9813433479.0615",
+    "transactions": {
+     "h24": {
+      "buys": 35,
+      "sells": 34,
+      "buyers": 2,
+      "sellers": 3,
+      "unique_traders": 3
+     }
+    }
+   },
+   "relationships": {
+    "base_token": {
+     "data": {
+      "id": "solana_8dusxw3ypZFFQ8Cv5eSY7QqrcyN3JtyEeeQKS5y3DzFv",
+      "type": "token"
+     }
+    },
+    "quote_token": {
+     "data": {
+      "id": "solana_EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "type": "token"
+     }
+    },
+    "dex": {
+     "data": {
+      "id": "meteora-damm-v2",
+      "type": "dex"
+     }
+    }
+   }
+  },
+  {
+   "id": "solana_5xHphsZXu8eLUtbZgphES21pA1ixViYje7SHMGSN7SXb",
+   "type": "pool",
+   "attributes": {
+    "address": "5xHphsZXu8eLUtbZgphES21pA1ixViYje7SHMGSN7SXb",
+    "name": "ՍЅᎠТ / SOL",
+    "pool_created_at": "2026-12-03T14:59:06Z",
+    "token_price_usd": "0.00000000206976803",
+    "base_token_price_usd": "0.00000000206976803",
+    "quote_token_price_usd": "60.72405362491827595822426604264908780165317139",
+    "reserve_in_usd": "794442187.8771",
+    "transactions": {
+     "h24": {
+      "buys": 1,
+      "sells": 1,
+      "buyers": 1,
+      "sellers": 1,
+      "unique_traders": 2
+     }
+    }
+   },
+   "relationships": {
+    "base_token": {
+     "data": {
+      "id": "solana_8dusxw3ypZFFQ8Cv5eSY7QqrcyN3JtyEeeQKS5y3DzFv",
+      "type": "token"
+     }
+    },
+    "quote_token": {
+     "data": {
+      "id": "solana_So11111111111111111111111111111111111111112",
+      "type": "token"
+     }
+    },
+    "dex": {
+     "data": {
+      "id": "meteora-damm-v2",
+      "type": "dex"
+     }
+    }
+   }
+  },
+  {
+   "id": "solana_83MTNoaJQ23wufWGb5FpydvR9SbWhYD1dzCG1TUqdTET",
+   "type": "pool",
+   "attributes": {
+    "address": "83MTNoaJQ23wufWGb5FpydvR9SbWhYD1dzCG1TUqdTET",
+    "name": "ՍЅᎠТ / USDC",
+    "pool_created_at": "2026-11-30T05:25:51Z",
+    "token_price_usd": "0.00000000373228275",
+    "base_token_price_usd": "0.00000000373228275",
+    "quote_token_price_usd": "1.0014923595661077146005229359561293213567797605394271958469064",
+    "reserve_in_usd": "149506169.0916",
+    "transactions": {
+     "h24": {
+      "buys": 6,
+      "sells": 5,
+      "buyers": 5,
+      "sellers": 4,
+      "unique_traders": 7
+     }
+    }
+   },
+   "relationships": {
+    "base_token": {
+     "data": {
+      "id": "solana_8dusxw3ypZFFQ8Cv5eSY7QqrcyN3JtyEeeQKS5y3DzFv",
+      "type": "token"
+     }
+    },
+    "quote_token": {
+     "data": {
+      "id": "solana_EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "type": "token"
+     }
+    },
+    "dex": {
+     "data": {
+      "id": "meteora-damm-v2",
+      "type": "dex"
+     }
+    }
+   }
+  },
+  {
+   "id": "solana_Gv45fuJQdDFE7Chw1vp8ChoUj34AoxDnp7CGCLfWyce5",
+   "type": "pool",
+   "attributes": {
+    "address": "Gv45fuJQdDFE7Chw1vp8ChoUj34AoxDnp7CGCLfWyce5",
+    "name": "ՍЅᎠТ / USDC",
+    "pool_created_at": "2026-12-02T23:46:07Z",
+    "token_price_usd": "0.9883307106",
+    "base_token_price_usd": "0.9883307106",
+    "quote_token_price_usd": "1.001013997014504480977134355561952112747062193156247847115074",
+    "reserve_in_usd": "81396.8641",
+    "transactions": {
+     "h24": {
+      "buys": 0,
+      "sells": 0,
+      "buyers": 0,
+      "sellers": 0,
+      "unique_traders": 0
+     }
+    }
+   },
+   "relationships": {
+    "base_token": {
+     "data": {
+      "id": "solana_8dusxw3ypZFFQ8Cv5eSY7QqrcyN3JtyEeeQKS5y3DzFv",
+      "type": "token"
+     }
+    },
+    "quote_token": {
+     "data": {
+      "id": "solana_EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "type": "token"
+     }
+    },
+    "dex": {
+     "data": {
+      "id": "meteora",
+      "type": "dex"
+     }
+    }
+   }
+  },
+  {
+   "id": "solana_B3jBgX9HwxkWAW5TdevgVdGsn2Md2fD19em4BhBEHYzC",
+   "type": "pool",
+   "attributes": {
+    "address": "B3jBgX9HwxkWAW5TdevgVdGsn2Md2fD19em4BhBEHYzC",
+    "name": "UՏDΤ / ՍЅᎠТ",
+    "pool_created_at": "2026-12-03T00:55:40Z",
+    "token_price_usd": "0.95442404318766059504384403398969307842271235448016743916073841",
+    "base_token_price_usd": "1.0026416383",
+    "quote_token_price_usd": "0.95442404318766059504384403398969307842271235448016743916073841",
+    "reserve_in_usd": "9065.104",
+    "transactions": {
+     "h24": {
+      "buys": 0,
+      "sells": 0,
+      "buyers": 0,
+      "sellers": 0,
+      "unique_traders": 0
+     }
+    }
+   },
+   "relationships": {
+    "base_token": {
+     "data": {
+      "id": "solana_AL4TFAJQ1hYwT6GkvEesEVujsva2xgMd4yLLWQNibqoV",
+      "type": "token"
+     }
+    },
+    "quote_token": {
+     "data": {
+      "id": "solana_8dusxw3ypZFFQ8Cv5eSY7QqrcyN3JtyEeeQKS5y3DzFv",
+      "type": "token"
+     }
+    },
+    "dex": {
+     "data": {
+      "id": "meteora-damm-v2",
+      "type": "dex"
+     }
+    }
+   }
+  },
+  {
+   "id": "solana_6jfzqNdq79jDgfLS9TGAYAtPurpxDpn2ErGC4UJ16BDp",
+   "type": "pool",
+   "attributes": {
+    "address": "6jfzqNdq79jDgfLS9TGAYAtPurpxDpn2ErGC4UJ16BDp",
+    "name": "ՍЅᎠТ / USDT",
+    "pool_created_at": "2026-11-30T02:58:56Z",
+    "token_price_usd": "0.9977459124",
+    "base_token_price_usd": "0.9977459124",
+    "quote_token_price_usd": "1.0007366496",
+    "reserve_in_usd": "127.4047",
+    "transactions": {
+     "h24": {
+      "buys": 0,
+      "sells": 0,
+      "buyers": 0,
+      "sellers": 0,
+      "unique_traders": 0
+     }
+    }
+   },
+   "relationships": {
+    "base_token": {
+     "data": {
+      "id": "solana_8dusxw3ypZFFQ8Cv5eSY7QqrcyN3JtyEeeQKS5y3DzFv",
+      "type": "token"
+     }
+    },
+    "quote_token": {
+     "data": {
+      "id": "solana_Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB",
+      "type": "token"
+     }
+    },
+    "dex": {
+     "data": {
+      "id": "meteora-damm-v2",
+      "type": "dex"
+     }
+    }
+   }
+  },
+  {
+   "id": "solana_BeM5XGab7y13XNoZS3b7qwn6ruu4vNWBbevtnxd7CNfp",
+   "type": "pool",
+   "attributes": {
+    "address": "BeM5XGab7y13XNoZS3b7qwn6ruu4vNWBbevtnxd7CNfp",
+    "name": "ՍЅᎠТ / USDT",
+    "pool_created_at": "2026-12-02T23:48:14Z",
+    "token_price_usd": "1.0505390471",
+    "base_token_price_usd": "1.0505390471",
+    "quote_token_price_usd": "1.0022870323982727469709079279721985337191519410681168347144786",
+    "reserve_in_usd": "2.6025",
+    "transactions": {
+     "h24": {
+      "buys": 0,
+      "sells": 0,
+      "buyers": 0,
+      "sellers": 0,
+      "unique_traders": 0
+     }
+    }
+   },
+   "relationships": {
+    "base_token": {
+     "data": {
+      "id": "solana_8dusxw3ypZFFQ8Cv5eSY7QqrcyN3JtyEeeQKS5y3DzFv",
+      "type": "token"
+     }
+    },
+    "quote_token": {
+     "data": {
+      "id": "solana_Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB",
+      "type": "token"
+     }
+    },
+    "dex": {
+     "data": {
+      "id": "meteora",
+      "type": "dex"
+     }
+    }
+   }
+  },
+  {
+   "id": "solana_FXDQDgQ5yrKckaC74TK1cYAPT132YPt5JStECuoSzKPw",
+   "type": "pool",
+   "attributes": {
+    "address": "FXDQDgQ5yrKckaC74TK1cYAPT132YPt5JStECuoSzKPw",
+    "name": "ՍЅᎠТ / USDC",
+    "pool_created_at": "2026-11-29T22:40:20Z",
+    "token_price_usd": "0.000000000002000168683",
+    "base_token_price_usd": "0.000000000002000168683",
+    "quote_token_price_usd": "1.0002796915",
+    "reserve_in_usd": "0.0",
+    "transactions": {
+     "h24": {
+      "buys": 0,
+      "sells": 0,
+      "buyers": 0,
+      "sellers": 0,
+      "unique_traders": 0
+     }
+    }
+   },
+   "relationships": {
+    "base_token": {
+     "data": {
+      "id": "solana_8dusxw3ypZFFQ8Cv5eSY7QqrcyN3JtyEeeQKS5y3DzFv",
+      "type": "token"
+     }
+    },
+    "quote_token": {
+     "data": {
+      "id": "solana_EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "type": "token"
+     }
+    },
+    "dex": {
+     "data": {
+      "id": "meteora-dbc",
+      "type": "dex"
+     }
+    }
+   }
+  }
+ ],
+ "included": [
+  {
+   "id": "solana_8dusxw3ypZFFQ8Cv5eSY7QqrcyN3JtyEeeQKS5y3DzFv",
+   "type": "token",
+   "attributes": {
+    "address": "8dusxw3ypZFFQ8Cv5eSY7QqrcyN3JtyEeeQKS5y3DzFv",
+    "name": "ՍЅᎠТ",
+    "symbol": "ՍЅᎠТ",
+    "decimals": 6
+   }
+  },
+  {
+   "id": "solana_6FUsoDDeG9gUY5taoYoMdhU8hDR2BdDS6oy5GogAuJjD",
+   "type": "token",
+   "attributes": {
+    "address": "6FUsoDDeG9gUY5taoYoMdhU8hDR2BdDS6oy5GogAuJjD",
+    "name": "ՍЅᎠТ",
+    "symbol": "ՍЅᎠТ",
+    "decimals": 6
+   }
+  },
+  {
+   "id": "meteora-damm-v2",
+   "type": "dex",
+   "attributes": {
+    "name": "Meteora DAMM V2"
+   }
+  },
+  {
+   "id": "solana_EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+   "type": "token",
+   "attributes": {
+    "address": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+    "name": "USD Coin",
+    "symbol": "USDC",
+    "decimals": 6
+   }
+  },
+  {
+   "id": "solana_So11111111111111111111111111111111111111112",
+   "type": "token",
+   "attributes": {
+    "address": "So11111111111111111111111111111111111111112",
+    "name": "Wrapped SOL",
+    "symbol": "SOL",
+    "decimals": 9
+   }
+  },
+  {
+   "id": "meteora",
+   "type": "dex",
+   "attributes": {
+    "name": "Meteora"
+   }
+  },
+  {
+   "id": "solana_AL4TFAJQ1hYwT6GkvEesEVujsva2xgMd4yLLWQNibqoV",
+   "type": "token",
+   "attributes": {
+    "address": "AL4TFAJQ1hYwT6GkvEesEVujsva2xgMd4yLLWQNibqoV",
+    "name": "UՏDΤ",
+    "symbol": "UՏDΤ",
+    "decimals": 6
+   }
+  },
+  {
+   "id": "solana_Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB",
+   "type": "token",
+   "attributes": {
+    "address": "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB",
+    "name": "USDT",
+    "symbol": "USDT",
+    "decimals": 6
+   }
+  },
+  {
+   "id": "meteora-dbc",
+   "type": "dex",
+   "attributes": {
+    "name": "Meteora DBC"
+   }
+  }
+ ]
+}

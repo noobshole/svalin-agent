@@ -196,6 +196,24 @@ export function createSvalinMcpServer(client: SvalinClient) {
   );
 
   server.registerTool(
+    "svalin_sell_check",
+    {
+      title: "Solana sell check (free)",
+      description:
+        "FREE, 30 a day apart from the other free tools. Before buying, accepting or selling a Solana token: what selling it would really fetch from the SOL, USDC and USDT in its pools (pools under a day old or with no trades in 24 hours do not count), whether its issuer can stop the sale (freeze, pause, transfer fee or hook, read from the mint on Solana), and whether its symbol imitates a well-known token. allow, caution or block for $1,000 or your own amountUsd. Pool data from CoinGecko. Read-only.",
+      inputSchema: {
+        mint: z
+          .string()
+          .regex(SOLANA_ADDRESS, "Expected a Solana token mint address (base58)")
+          .describe("The token's mint address on Solana"),
+        amountUsd: z.number().positive().max(1e12).optional().describe("Your own sale size in USD; the verdict judges it ($1,000 if left out)"),
+      },
+      annotations: { readOnlyHint: true, openWorldHint: true },
+    },
+    async ({ mint, amountUsd }) => call(`/v1/demo/sell/${encodeURIComponent(mint)}${amountUsd === undefined ? "" : `?amountUsd=${amountUsd}`}`),
+  );
+
+  server.registerTool(
     "svalin_check_x402_payment",
     {
       title: "Check an x402 payment before paying",
