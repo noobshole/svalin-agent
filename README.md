@@ -268,27 +268,7 @@ How Solana is used:
 - Money is recognised by its mint address on Solana (wrapped SOL, USDC, USDT), never by name, and a
   symbol that reads as a well-known Solana token's, with a different mint, is flagged.
 
-## Built at NEAR HACKATHON
-
-Tracks: AI Security & Defense, and Agent Economy.
-
-Svalin existed before the hackathon as a wallet risk API. Two tags separate the work:
-
-- [`pre-hackathon`](https://github.com/noobshole/svalin-agent/tree/pre-hackathon): the last commit
-  before the announcement on 19 October 2026.
-- [`hackathon-submission`](https://github.com/noobshole/svalin-agent/tree/hackathon-submission): the
-  submitted code.
-- [The diff between them](https://github.com/noobshole/svalin-agent/compare/pre-hackathon...hackathon-submission)
-  is the hackathon work.
-
-What that diff contains:
-
-- The Svalin Index, its daily editions and the registry on NEAR that seals them.
-- The payee check, exit prices, grade proofs, passes, and x402 payments on NEAR.
-- Svalin Guard: everything in [`guard`](guard), started on 3 November 2026.
-- The website as it is now.
-
-How NEAR is used:
+## How NEAR is used
 
 - The vault is a NEAR contract, and the agent holds a function-call key that can only ask.
 - A payee the vault has never paid is checked in a TEE through [OutLayer](https://outlayer.ai).
