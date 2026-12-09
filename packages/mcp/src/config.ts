@@ -1,12 +1,10 @@
 import { z } from "zod";
 
+/** Svalin's own API. `npx -y svalin-mcp` uses it with no setup; SVALIN_API_URL points elsewhere. */
+export const DEFAULT_API_URL = "https://svalin-api.noobshole.workers.dev";
+
 const envSchema = z.object({
-  SVALIN_API_URL: z.url({
-    error: (issue) =>
-      issue.input === undefined
-        ? "Set SVALIN_API_URL to your Svalin API base URL (e.g. https://your-svalin-api.example.com)"
-        : undefined,
-  }),
+  SVALIN_API_URL: z.url({ error: `SVALIN_API_URL must be the base URL of a Svalin API, like ${DEFAULT_API_URL}` }).default(DEFAULT_API_URL),
   SVALIN_SOLANA_PRIVATE_KEY: z.string().optional(),
   SVALIN_SOLANA_RPC_URL: z.url().optional(),
   SVALIN_NEAR_ACCOUNT_ID: z

@@ -171,10 +171,16 @@ in it, by rules the owner set.
 
 ## Use it from an agent
 
-**MCP.** `svalin-mcp` is not on npm yet, so run it [from source](packages/mcp#from-source). The
-free scan needs no setup; a hot wallet with a few dollars of USDC, or a pass key, unlocks the paid
-tools. Its payment guard works with any wallet the agent pays from: the agent asks about an x402
-service first, and the guard answers without paying or signing.
+**MCP.** In Claude Code, one line (setup for Claude Desktop, Cursor and Windows in
+[packages/mcp](packages/mcp#install)):
+
+```bash
+claude mcp add svalin -- npx -y svalin-mcp
+```
+
+The free tools need nothing else; a hot wallet with a few dollars of USDC, or a pass key, unlocks
+the paid tools. Its payment guard works with any wallet the agent pays from: the agent asks about
+an x402 service first, and the guard answers without paying or signing.
 
 **Any x402 client (TypeScript):**
 
@@ -183,7 +189,7 @@ import { wrapFetchWithPayment, x402Client } from "@x402/fetch";
 import { ExactSvmScheme } from "@x402/svm/exact/client";
 
 const pay = wrapFetchWithPayment(fetch, new x402Client().register("solana:*", new ExactSvmScheme(signer)));
-const report = await (await pay(`https://YOUR-SVALIN-API/v1/risk/${wallet}`)).json();
+const report = await (await pay(`https://svalin-api.noobshole.workers.dev/v1/risk/${wallet}`)).json();
 ```
 
 **A vault.** Make one on [the vault page](https://svalin-guard.noobshole.workers.dev) and give the

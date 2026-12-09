@@ -21,9 +21,10 @@
       "environmentVariables": [
         {
           "name": "SVALIN_API_URL",
-          "description": "Base URL of the Svalin API to call.",
-          "isRequired": true,
-          "format": "string"
+          "description": "Optional. Base URL of the Svalin API to call. Defaults to Svalin's own API.",
+          "isRequired": false,
+          "format": "string",
+          "default": "https://svalin-api.noobshole.workers.dev"
         },
         {
           "name": "SVALIN_SOLANA_PRIVATE_KEY",

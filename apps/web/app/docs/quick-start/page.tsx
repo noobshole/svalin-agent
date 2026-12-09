@@ -6,8 +6,31 @@ import { DocPage } from "@/components/doc-page";
 
 export const metadata: Metadata = {
   title: "Quick start — Svalin docs",
-  description: "Get your first answers from the Svalin API for free, with no account or key.",
+  description: "Give your AI agent Svalin in one line, then watch it block a look-alike address. Free, with no account or key.",
 };
+
+const CLAUDE_CODE = "claude mcp add svalin -- npx -y svalin-mcp";
+
+const CONFIG = `{
+  "mcpServers": {
+    "svalin": {
+      "command": "npx",
+      "args": ["-y", "svalin-mcp"]
+    }
+  }
+}`;
+
+const CHECK_ANSWER = `{
+  "recipient": "intent5.near",
+  "verdict": "block",
+  "reasons": [
+    {
+      "code": "imitates-known",
+      "severity": "block",
+      "message": "This account name imitates intents.near, a well-known NEAR account: it differs only by characters that look alike, such as 0 and o, 1 and l, or a dash. If you mean intents.near, use that name exactly."
+    }
+  ]
+}`;
 
 const RISK_ANSWER = `{
   "wallet": "root.near",
@@ -25,41 +48,55 @@ const RISK_ANSWER = `{
   "methodologyVersion": "2026-11.1"
 }`;
 
-const CHECK_ANSWER = `{
-  "recipient": "intent5.near",
-  "verdict": "block",
-  "reasons": [
-    {
-      "code": "imitates-known",
-      "severity": "block",
-      "message": "This account name imitates intents.near, a well-known NEAR account: it differs only by characters that look alike, such as 0 and o, 1 and l, or a dash. If you mean intents.near, use that name exactly."
-    }
-  ]
-}`;
-
 export default function QuickStartPage() {
   return (
     <DocPage
       contents={[
-        ["scan", "Scan a wallet"],
-        ["read", "Read the answer"],
+        ["add", "Add Svalin to your agent"],
         ["check", "Check an address"],
+        ["scan", "Scan a wallet"],
+        ["terminal", "From a terminal"],
         ["next", "Next steps"],
       ]}
-      lede="The free routes need no account, no key and no payment, so you can try Svalin from a terminal right now."
+      lede="Give your agent Svalin in one line, then watch it refuse a look-alike address. The free tools need no account, key or payment."
       path="/docs/quick-start"
       title="Quick start"
     >
-      <h2 id="scan">Scan a wallet</h2>
+      <h2 id="add">Add Svalin to your agent</h2>
       <p>
-        Routes that take an address accept a Solana address or a NEAR account ID such as <code>alice.near</code>.
+        You need Node.js 22.23.4, 24.22.1 or 26.12.1, or newer. Svalin’s MCP server refuses older releases, which have a flaw a paid service could use to run code
+        on your computer. <code>node --version</code> shows yours. In Claude Code, adding Svalin is one line.
       </p>
       <pre>
-        <Curl path="/v1/demo/risk/root.near" />
+        <code>{CLAUDE_CODE}</code>
+      </pre>
+      <p>
+        On Windows, Claude Code needs <code>cmd /c</code> before <code>npx</code>. In Claude Desktop or Cursor, add this to the MCP settings file and restart the app.
+      </p>
+      <pre>
+        <code>{CONFIG}</code>
       </pre>
 
-      <h2 id="read">Read the answer</h2>
-      <p>The answer is JSON. This one is trimmed:</p>
+      <h2 id="check">Check an address</h2>
+      <p>Ask your agent to check a name before you pay it.</p>
+      <pre>
+        <code>Check intent5.near with Svalin before I pay it.</code>
+      </pre>
+      <p>
+        It calls <code>svalin_check_recipient_free</code>. The name is made to look like the real intents.near, so the answer is block. This answer is trimmed.
+      </p>
+      <pre>
+        <code>{CHECK_ANSWER}</code>
+      </pre>
+      <p>
+        The paid check also reads the payer’s history, so it catches a look-alike of an address you paid before. <Link href="/docs/check">Payee check</Link> lists
+        every reason.
+      </p>
+
+      <h2 id="scan">Scan a wallet</h2>
+      <p>
+        Ask it to scan <code>root.near</code>, or any Solana address or NEAR account. This answer is trimmed.
+      </p>
       <pre>
         <code>{RISK_ANSWER}</code>
       </pre>
@@ -81,14 +118,13 @@ export default function QuickStartPage() {
         <Link href="/docs/wallet-scan">Risk report</Link> explains how the score is built.
       </p>
 
-      <h2 id="check">Check an address</h2>
-      <p>Before paying someone, check the address. The answer is allow, caution or block, with the reasons:</p>
+      <h2 id="terminal">From a terminal</h2>
+      <p>The same free checks are plain HTTP, with nothing to install.</p>
       <pre>
         <Curl path="/v1/demo/check/intent5.near" />
       </pre>
-      <p>This name is made to look like the real intents.near, so the check says block. This answer is trimmed too:</p>
       <pre>
-        <code>{CHECK_ANSWER}</code>
+        <Curl path="/v1/demo/risk/root.near" />
       </pre>
 
       <h2 id="next">Next steps</h2>
@@ -100,7 +136,7 @@ export default function QuickStartPage() {
           To pay per call with no account, see <Link href="/docs/paying">Paying per call</Link>.
         </li>
         <li>
-          To give these checks to an AI agent, see <Link href="/docs/mcp">MCP server</Link>.
+          For the paid tools and the spend limits, see <Link href="/docs/mcp">MCP server</Link>.
         </li>
       </ul>
     </DocPage>

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { SpendBudget, atomicToUsd, usdToAtomic } from "../src/budget.js";
-import { loadMcpConfig } from "../src/config.js";
+import { DEFAULT_API_URL, loadMcpConfig } from "../src/config.js";
 
 describe("spend budget", () => {
   it("converts USD to USDC atomic units and back", () => {
@@ -22,8 +22,11 @@ describe("spend budget", () => {
     expect(budget.status()).toMatchObject({ paidCalls: 2, spent: "$0.06", remaining: "$0.00" });
   });
 
-  it("requires an API URL and validates keys", () => {
-    expect(() => loadMcpConfig({})).toThrow(/SVALIN_API_URL/);
+  it("uses Svalin's own API by default and validates keys", () => {
+    // With nothing set, `npx -y svalin-mcp` needs no setup.
+    expect(loadMcpConfig({}).SVALIN_API_URL).toBe(DEFAULT_API_URL);
+    expect(loadMcpConfig({ SVALIN_API_URL: "" }).SVALIN_API_URL).toBe(DEFAULT_API_URL);
+    expect(() => loadMcpConfig({ SVALIN_API_URL: "not a url" })).toThrow(/SVALIN_API_URL/);
     expect(() =>
       loadMcpConfig({ SVALIN_API_URL: "http://x.test", SVALIN_NEAR_ACCOUNT_ID: "a.near", SVALIN_NEAR_PRIVATE_KEY: "nope" }),
     ).toThrow(/SVALIN_NEAR_PRIVATE_KEY/);

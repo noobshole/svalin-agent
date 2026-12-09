@@ -660,8 +660,12 @@ the Svalin website, paid in USDC by scanning a QR code.
 Use Svalin from Claude, Cursor or any MCP client with the svalin-mcp server, which pays
 per call from a wallet you control with a hard spend cap. Before paying any x402 service,
 its svalin_check_x402_payment tool blocks a changed payee, an inflated price or a token
-that is not USDC, and checks the payee:
-https://github.com/noobshole/svalin-agent/tree/main/packages/mcp
+that is not USDC, and checks the payee. The free tools need no setup:
+
+    npx -y svalin-mcp
+    claude mcp add svalin -- npx -y svalin-mcp    (Claude Code)
+
+Setup and settings: https://github.com/noobshole/svalin-agent/tree/main/packages/mcp
 
 ## Docs
 
