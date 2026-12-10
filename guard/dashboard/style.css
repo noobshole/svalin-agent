@@ -960,6 +960,7 @@ h1 .dim {
 }
 
 .mine .note button,
+.switch__mine button,
 .key .copy {
   min-height: 2.25rem;
   padding: 0 0.875rem;
@@ -971,6 +972,7 @@ h1 .dim {
 }
 
 .mine .note button:hover,
+.switch__mine button:hover,
 .key .copy:hover {
   background: hsl(var(--surface-2));
 }
@@ -1179,6 +1181,40 @@ details.switch[open] summary {
 .switch__open {
   display: flex;
   gap: 8px;
+}
+
+.switch__label {
+  margin: 0;
+  color: hsl(var(--muted-foreground));
+  font-size: 0.875rem;
+}
+
+.switch__mine + .switch__label {
+  margin-top: 6px;
+}
+
+/* The connected wallet's vaults, inside the dropdown; the one open now is not a link to itself. */
+.switch__mine {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+
+.switch__mine .note {
+  margin: 0;
+}
+
+.switch__mine .mine-list {
+  gap: 8px;
+}
+
+.switch__mine .mine-list a {
+  overflow-wrap: anywhere;
+}
+
+.switch__mine .mine-list a[aria-current="page"] {
+  color: hsl(var(--muted-foreground));
+  text-decoration: none;
 }
 
 .shell--plain .side {

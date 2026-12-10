@@ -133,8 +133,10 @@
 
   const state = { run: 0, vault: "", net: NETWORKS.testnet, token: null, status: null, genuine: null, held: null, cleared: [], pending: [], txs: new Map(), timer: 0, solanaBalance: null, device: null, knownPayees: new Set() };
   /** The owner's or guardian's wallet, once connected; nothing about it is loaded before that. */
-  const wallet = { connector: null, account: "", session: null, connecting: false, blocked: false, busy: false, confirmFreeze: false, confirmRevoke: false, forms: {}, open: new Set(), decisions: new Map() };
+  const wallet = { connector: null, network: "", account: "", session: null, connecting: false, blocked: false, busy: false, confirmFreeze: false, confirmRevoke: false, forms: {}, open: new Set(), decisions: new Map() };
   const WALLET_FLAG = "svalin-guard-wallet-connected";
+  /** Which wallet and account were connected, so coming back asks that wallet for that account. */
+  const WALLET_PICK = "svalin-guard-wallet-pick";
   const $ = (id) => document.getElementById(id);
 
   /* --------------------------------- reading --------------------------------- */
@@ -202,6 +204,8 @@
 
   /** New transactions of the vault, newest first from FastNEAR, each with the vault's own events. */
   async function readHistory(vault, token) {
+    // This vault's own record: a vault opened meanwhile has a map of its own.
+    const txs = state.txs;
     const fresh = new Map();
     let resume;
     for (let page = 0; page < PAGES; page += 1) {
@@ -215,7 +219,7 @@
       for (const entry of entries) {
         const hash = entry.transaction_hash;
         if (typeof hash !== "string" || !TX_HASH.test(hash)) continue;
-        const known = state.txs.get(hash);
+        const known = txs.get(hash);
         // A recent transaction is read again: its TEE check or transfer may still have been running.
         if (known && Date.now() - known.at > SETTLE_MS) reachedKnown = true;
         else fresh.set(hash, Math.floor(Number(entry.tx_block_timestamp) / 1e6));
@@ -229,7 +233,7 @@
       for (const record of transactions) {
         const tx = readTransaction(record, vault, token);
         // A transaction the API lists but cannot return yet is asked for again on the next read.
-        if (tx && fresh.has(tx.hash)) state.txs.set(tx.hash, { ...tx, at: fresh.get(tx.hash) });
+        if (tx && fresh.has(tx.hash)) txs.set(tx.hash, { ...tx, at: fresh.get(tx.hash) });
       }
     }
   }
@@ -998,6 +1002,7 @@
     if (!wallet.connector) {
       const { NearConnector } = await import("./vendor/near-connect-0.11.4.mjs");
       wallet.connector = new NearConnector({ network: state.net.name, features: { signAndSendTransaction: true } });
+      wallet.network = state.net.name;
       wallet.connector.on("wallet:signOut", () => {
         wallet.account = "";
         wallet.session = null;
@@ -1071,12 +1076,42 @@
     return text;
   }
 
-  function remember(on) {
+  function remember(on, pick) {
     try {
-      if (on) localStorage.setItem(WALLET_FLAG, "1");
-      else localStorage.removeItem(WALLET_FLAG);
+      if (on) {
+        localStorage.setItem(WALLET_FLAG, "1");
+        if (pick) localStorage.setItem(WALLET_PICK, JSON.stringify(pick));
+      } else {
+        localStorage.removeItem(WALLET_FLAG);
+        localStorage.removeItem(WALLET_PICK);
+        // The list of the account's vaults goes with it, on a computer someone else may use next.
+        localStorage.removeItem(MINE_SAVED);
+      }
     } catch {
       // A browser without storage connects again next time.
+    }
+  }
+
+  /** The wallet and account connected last time, if this browser knows them. */
+  function rememberedPick() {
+    try {
+      const pick = JSON.parse(localStorage.getItem(WALLET_PICK) ?? "null");
+      return typeof pick?.id === "string" ? { id: pick.id, account: typeof pick.account === "string" ? pick.account : "" } : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** The wallet's accounts. A slow, failed or empty answer is asked again, up to `tries` times. */
+  async function accountsOf(session, tries) {
+    for (let attempt = 1; ; attempt += 1) {
+      try {
+        const accounts = await within(QUIET_CONNECT_MS, session.getAccounts());
+        if (accounts?.length || attempt >= tries) return accounts ?? [];
+      } catch (error) {
+        if (attempt >= tries) throw error;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 1_500));
     }
   }
 
@@ -1088,27 +1123,38 @@
     renderWallet();
     let picked = false;
     let opened = () => {};
+    const before = quiet ? rememberedPick() : null;
     try {
       const connector = await walletConnector();
       let session;
+      let walletId = before?.id;
       if (quiet) {
-        // The button comes back when the wallet never answers.
-        session = await within(QUIET_CONNECT_MS, connector.wallet());
+        // NEAR Connect's own way back forgets the wallet after one slow or failed read, which signs
+        // the owner out for good. The wallet they picked is asked by its id instead, so it is kept.
+        session = walletId ? await connector.wallet(walletId) : await within(QUIET_CONNECT_MS, connector.wallet());
+        // Connected before this page remembered the wallet's id: it is remembered from now on.
+        walletId ??= typeof session?.manifest?.id === "string" ? session.manifest.id : undefined;
       } else {
-        const walletId = await connector.selectWallet({ features: {} });
+        walletId = await connector.selectWallet({ features: {} });
         picked = true;
         opened = sayUntilOpen("Connecting your wallet.");
         session = await connector.connect({ walletId });
       }
-      const accounts = await within(QUIET_CONNECT_MS, session.getAccounts());
-      wallet.account = String(accounts[0]?.accountId ?? "");
+      const ids = (await accountsOf(session, quiet ? 2 : 1)).map((account) => String(account?.accountId ?? "")).filter(Boolean);
+      // A wallet can hold several accounts: the one connected last time stays connected.
+      wallet.account = before?.account && ids.includes(before.account) ? before.account : (ids[0] ?? "");
       wallet.session = wallet.account ? session : null;
-      remember(Boolean(wallet.account));
+      remember(Boolean(wallet.account), walletId ? { id: walletId, account: wallet.account } : null);
       say("");
     } catch (error) {
       // Someone who closed the list of wallets knows why none is connected.
       const closedList = !picked && error?.message === "User rejected";
-      if (!quiet && !closedList) say(`Your wallet is not connected. ${walletProblem(error)}`);
+      if (quiet) {
+        // Signed out in the wallet itself: nothing to say. Slow or unreachable: say so, rather than
+        // look signed out.
+        if (/No accounts found|No wallet selected|Wallet not found/.test(String(error?.message))) remember(false);
+        else say("Your wallet did not reconnect by itself. Connect it again to use it here.");
+      } else if (!closedList) say(`Your wallet is not connected. ${walletProblem(error)}`);
     }
     opened();
     wallet.connecting = false;
@@ -1194,7 +1240,7 @@
    * code once more, and a browser only opens a pop-up for a few seconds after the click.
    */
   async function walletSession() {
-    if (!wallet.session) wallet.session = await (await walletConnector()).wallet();
+    if (!wallet.session) wallet.session = await (await walletConnector()).wallet(rememberedPick()?.id);
     return wallet.session;
   }
 
@@ -1763,7 +1809,7 @@
   ];
 
   /** `page` is the form's page: 1 the name, 2 the limits, 3 safety, 4 check and approve. */
-  const create = { active: false, page: 1, running: false, step: "", error: "", notice: "", record: null, onChain: false, done: null, settings: null };
+  const create = { active: false, page: 1, running: false, checking: false, asking: false, unpaid: false, step: "", error: "", notice: "", record: null, onChain: false, done: null, settings: null };
   /**
    * A setup this young may still be waiting for the wallet's transaction to reach NEAR, so its key is
    * kept: without it the new account could never be set up. An older one with no account is dead.
@@ -1800,8 +1846,8 @@
     }
   }
 
-  async function until(check, failure) {
-    for (let attempt = 0; attempt < 30; attempt += 1) {
+  async function until(check, failure, tries = 30) {
+    for (let attempt = 0; attempt < tries; attempt += 1) {
       if (await check().catch(() => false)) return;
       await new Promise((resolve) => setTimeout(resolve, 1_500));
     }
@@ -1892,11 +1938,11 @@
   }
 
   /** Everything after the wallet's signature. Each part looks at the chain first, so it can run again. */
-  async function finishSetup(record) {
+  async function finishSetup(record, { tries = 30 } = {}) {
     const { vault, args, setup } = record;
     const signer = setupSigner(record, vault);
     createStep("wallet");
-    await until(() => paidFor(record), "Your wallet's NEAR has not arrived yet.");
+    await until(() => paidFor(record), "Your wallet's NEAR has not arrived yet.", tries);
     createStep("account");
     if (!record.ours) {
       // Someone else can take the name in the seconds after it was checked. Only an account that
@@ -1946,6 +1992,7 @@
     await deviceDelete(SETUP_RECORD);
     create.record = null;
     create.done = { vault, codeHash, agent: Boolean(args.agent) };
+    noteVault(vault, { owner: args.owner, frozen: false });
   }
 
   async function runSetup(work) {
@@ -1965,6 +2012,7 @@
       }
     } finally {
       create.running = false;
+      create.asking = false;
       renderCreate();
     }
   }
@@ -1979,6 +2027,7 @@
     }
     wallet.blocked = false;
     runSetup(async () => {
+      create.asking = true;
       createStep("wallet");
       // One round of reads, so the wallet opens soon after the click.
       const [settings, taken, owner] = await Promise.all([
@@ -1990,24 +2039,44 @@
       if (taken) throw new Error(`${plan.vault} is already taken. Try another name.`);
       // The deposit, and a little for the fee of creating the account.
       if (big(owner.amount) < CREATE_DEPOSIT + 10n ** 23n) throw new Error(`Your wallet has ${near(owner.amount)}. Creating a vault takes ${CREATE_DEPOSIT_NEAR} test NEAR and a small fee.`);
-      const keys = await crypto.subtle.generateKey({ name: "Ed25519" }, false, ["sign", "verify"]);
-      const publicKey = `ed25519:${toBase58(new Uint8Array(await crypto.subtle.exportKey("raw", keys.publicKey)))}`;
+      // The wallet must still be there before anything is set aside for this vault.
+      const session = await walletSession().catch((error) => {
+        create.unpaid = true;
+        throw new Error(walletProblem(error));
+      });
+      // An earlier try that was never paid for gives its setup key again: if its payment still
+      // arrives, it lands in the same setup account and goes into this vault, rather than being lost.
+      const earlier = create.record && create.unpaid && !create.record.ours && create.record.args?.owner === wallet.account ? create.record : null;
+      const keys = earlier?.keys ?? (await crypto.subtle.generateKey({ name: "Ed25519" }, false, ["sign", "verify"]));
+      const publicKey = earlier?.publicKey ?? `ed25519:${toBase58(new Uint8Array(await crypto.subtle.exportKey("raw", keys.publicKey)))}`;
       // The key's own address: an account NEAR makes, with this key on it, when NEAR is first sent there.
-      const setup = toHex(new Uint8Array(await crypto.subtle.exportKey("raw", keys.publicKey)));
+      const setup = earlier?.setup ?? toHex(new Uint8Array(await crypto.subtle.exportKey("raw", keys.publicKey)));
       const record = { ...plan, keys, publicKey, setup, startedAt: Date.now() };
       await devicePut(SETUP_RECORD, record);
       create.record = record;
       create.onChain = false;
-      refusedBy(
-        await (await walletSession())
-          .signAndSendTransaction({
-            receiverId: setup,
-            actions: [{ type: "Transfer", params: { deposit: CREATE_DEPOSIT.toString() } }],
-          })
-          .catch((error) => {
-            throw new Error(walletProblem(error));
-          }),
-      );
+      create.unpaid = false;
+      // That earlier payment did arrive after all: it pays for this vault, and the wallet is not asked again.
+      if (earlier && (await paidFor(record).catch(() => false))) {
+        create.asking = false;
+        create.onChain = true;
+        await finishSetup(record);
+        return;
+      }
+      const sent = await session
+        .signAndSendTransaction({
+          receiverId: setup,
+          actions: [{ type: "Transfer", params: { deposit: CREATE_DEPOSIT.toString() } }],
+        })
+        .catch((error) => {
+          // The wallet said no: the form shows again with what it said, and nothing was paid.
+          create.unpaid = true;
+          throw new Error(walletProblem(error));
+        })
+        .finally(() => {
+          create.asking = false;
+        });
+      refusedBy(sent);
       await finishSetup(record);
     });
   }
@@ -2036,12 +2105,25 @@
     scrollTo(0, 0);
   }
 
-  function nextPage() {
+  async function nextPage() {
+    if (create.checking) return;
     const asked = createPlan({});
     if (asked.error && asked.step <= create.page) {
       create.error = asked.error;
       renderCreate();
       return;
+    }
+    // A taken name is said on the page that asks for it, not three pages later.
+    if (create.page === 1) {
+      create.checking = true;
+      const taken = await accountExists(asked.vault).catch(() => false);
+      create.checking = false;
+      if (!create.active || create.page !== 1) return;
+      if (taken) {
+        create.error = `${asked.vault} is already taken. Try another name.`;
+        renderCreate();
+        return;
+      }
     }
     goToPage(create.page + 1);
   }
@@ -2092,10 +2174,11 @@
       return;
     }
     if (create.running) {
-      show("", "Setting up your vault", create.step === "wallet" ? "Look for your wallet asking you to approve." : "Under a minute. Keep this page open.", createProgress());
+      const lede = create.step !== "wallet" ? "Under a minute. Keep this page open." : create.asking ? "Look for your wallet asking you to approve." : "Checking whether your wallet's payment reached NEAR.";
+      show("", "Setting up your vault", lede, createProgress());
       return;
     }
-    if (create.record) {
+    if (create.record && !(create.unpaid && !create.onChain)) {
       const again = () => runSetup(() => finishSetup(create.record));
       if (create.onChain) {
         const back = () =>
@@ -2115,16 +2198,14 @@
       }
       show(
         "",
-        "Finish setting up your vault",
-        "Your wallet's NEAR has not arrived. If your wallet did approve it, it can take a moment.",
+        "Your wallet has not paid yet",
+        "If you approved it in your wallet, it can take a moment. If you closed or rejected it, nothing was paid.",
         error,
-        buttons(walletButton("Check again", again, "primary")),
-        el(
-          "p",
-          { class: "note" },
-          "If your wallet did not approve it, nothing was paid. ",
-          walletButton("Start over", async () => {
-            await forgetSetup();
+        buttons(
+          walletButton("Check again", again, "primary"),
+          // The setup key is kept: creating the vault again reuses it, so a late payment is not lost.
+          walletButton("Start over", () => {
+            create.unpaid = true;
             create.error = "";
             renderCreate();
           }),
@@ -2281,6 +2362,60 @@
   /* ------------------------------- your vaults ------------------------------- */
 
   const mine = { active: false, account: "", loading: false, list: null, error: "" };
+  const KNOWN_VAULTS = "svalin-guard-known-vaults";
+  const MINE_SAVED = "svalin-guard-mine";
+
+  /** Vaults this browser opened or made. Only their names: who owns one is read from NEAR each time. */
+  function knownVaults() {
+    try {
+      const list = JSON.parse(localStorage.getItem(KNOWN_VAULTS) ?? "[]");
+      return Array.isArray(list) ? list.filter((name) => typeof name === "string" && ACCOUNT.test(name)) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function rememberVault(name) {
+    try {
+      localStorage.setItem(KNOWN_VAULTS, JSON.stringify([name, ...knownVaults().filter((other) => other !== name)].slice(0, 30)));
+    } catch {
+      // Without storage, vaults are found from NEAR alone.
+    }
+  }
+
+  /** The list found last time for this account, shown at once while NEAR is read again. */
+  function savedMine(account) {
+    try {
+      const saved = JSON.parse(localStorage.getItem(MINE_SAVED) ?? "null");
+      if (saved?.account !== account || !Array.isArray(saved.list)) return null;
+      return saved.list.filter((entry) => typeof entry?.vault === "string" && ACCOUNT.test(entry.vault)).map(({ vault, frozen }) => ({ vault, frozen: frozen === true }));
+    } catch {
+      return null;
+    }
+  }
+
+  function saveMine(account, list) {
+    try {
+      localStorage.setItem(MINE_SAVED, JSON.stringify({ account, list }));
+    } catch {
+      // Without storage, the list is read from NEAR each time.
+    }
+  }
+
+  /** A trusted vault was just read: this browser remembers it, and the owner's list shows it as it is. */
+  function noteVault(vault, status) {
+    rememberVault(vault);
+    if (!mine.list) return;
+    const owned = status.owner === mine.account;
+    const frozen = Boolean(status.frozen);
+    const listed = mine.list.find((entry) => entry.vault === vault);
+    if (owned ? listed?.frozen === frozen : !listed) return;
+    const others = mine.list.filter((entry) => entry.vault !== vault);
+    mine.list = owned ? [...others, { vault, frozen }].sort((a, b) => a.vault.localeCompare(b.vault)) : others;
+    saveMine(mine.account, mine.list);
+    renderMine();
+    renderSwitchMine();
+  }
 
   /** An account's own transactions, newest first, as FastNEAR returns them. */
   async function transactionsOf(account, pages = 2) {
@@ -2335,7 +2470,8 @@
         }
       }
     }
-    const names = [...candidates].slice(0, 60);
+    // Vaults this browser opened or made come first: the wallet may never have called them.
+    const names = [...new Set([...knownVaults(), ...candidates])].slice(0, 60);
     const found = [];
     for (let start = 0; start < names.length; start += 8) {
       const answers = await Promise.all(
@@ -2357,17 +2493,60 @@
     mine.account = account;
     mine.loading = true;
     mine.error = "";
-    mine.list = null;
+    mine.list = savedMine(account);
     renderMine();
+    renderSwitchMine();
     try {
       const list = await findVaults(account);
-      if (mine.account === account) mine.list = list;
+      if (mine.account === account) {
+        mine.list = list;
+        saveMine(account, list);
+      }
     } catch (error) {
       if (mine.account === account) mine.error = error?.message ?? String(error);
     }
     if (mine.account !== account) return;
     mine.loading = false;
     renderMine();
+    renderSwitchMine();
+  }
+
+  /** The connected wallet's vaults, a line each, or what is happening while they are looked for. */
+  function mineBody(current = "") {
+    if (mine.list?.length)
+      return el(
+        "ul",
+        { class: "mine-list" },
+        ...mine.list.map(({ vault, frozen }) =>
+          el(
+            "li",
+            {},
+            el("a", { class: "link mono", href: `?vault=${vault}`, "aria-current": vault === current ? "page" : null }, vault),
+            el("span", { class: frozen ? "tone-refused" : "tone-paid" }, frozen ? "Frozen" : "Open"),
+          ),
+        ),
+      );
+    if (mine.loading) return el("p", { class: "note" }, "Looking for your vaults on NEAR…");
+    if (mine.error) return el("p", { class: "note tone-refused" }, `They could not be listed: ${mine.error}. `, walletButton("Try again", () => loadMine(wallet.account)));
+    return el("p", { class: "note" }, "No vault yet.");
+  }
+
+  /** The vault dropdown's list of the connected wallet's vaults. */
+  function renderSwitchMine() {
+    const box = $("switch-mine");
+    if (!box || !state.vault) return;
+    if (wallet.account && mine.account !== wallet.account) {
+      // Looked for when the dropdown opens, not on every vault's page.
+      if (box.closest("details")?.open) return void loadMine(wallet.account);
+      box.dataset.now = "";
+      return void box.replaceChildren();
+    }
+    // Left alone while nothing changed, so a link being pointed at stays put across the reads.
+    const now = JSON.stringify([wallet.account, wallet.connecting, wallet.busy, state.vault, mine.loading, mine.error, mine.list]);
+    if (box.dataset.now === now) return;
+    box.dataset.now = now;
+    if (!wallet.account) box.replaceChildren(el("p", { class: "note" }, "Connect your wallet to see your vaults here."), connectButton("Connect your wallet"));
+    else box.replaceChildren(mineBody(state.vault));
   }
 
   /** The start page's list of the connected wallet's vaults. */
@@ -2384,20 +2563,8 @@
       return;
     }
     if (mine.account !== wallet.account) return void loadMine(wallet.account);
-    let body;
-    if (mine.loading) body = el("p", { class: "note" }, "Looking for your vaults on NEAR…");
-    else if (mine.error) body = el("p", { class: "note tone-refused" }, `They could not be listed: ${mine.error}. `, walletButton("Try again", () => loadMine(wallet.account)));
-    else if (!mine.list?.length) body = el("p", { class: "note" }, "No vault yet.");
-    else
-      body = el(
-        "ul",
-        { class: "mine-list" },
-        ...mine.list.map(({ vault, frozen }) =>
-          el("li", {}, el("a", { class: "link mono", href: `?vault=${vault}` }, vault), el("span", { class: frozen ? "tone-refused" : "tone-paid" }, frozen ? "Frozen" : "Open")),
-        ),
-      );
     box.hidden = false;
-    box.replaceChildren(el("p", { class: "note" }, mono(wallet.account), walletButton("Disconnect", disconnectWallet)), body);
+    box.replaceChildren(el("p", { class: "note" }, mono(wallet.account), walletButton("Disconnect", disconnectWallet)), mineBody());
     action.replaceChildren(el("a", { class: "button-primary", href: "?create=1" }, "Create a vault"));
   }
 
@@ -2436,6 +2603,7 @@
 
   function renderWallet() {
     renderMine();
+    renderSwitchMine();
     renderChanges();
     renderCreate();
     renderBar();
@@ -2987,19 +3155,37 @@
     form.addEventListener("submit", (event) => {
       event.preventDefault();
       const name = input.value.trim().toLowerCase();
-      if (ACCOUNT.test(name)) location.search = `?vault=${name}`;
+      if (ACCOUNT.test(name)) go(`?vault=${name}`);
       else error.hidden = false;
     });
     const switcher = el(
       "details",
       { class: "switch" },
-      el("summary", { class: "switch__now", title: "Open another vault" }, el("span", { class: "switch__name" }, vault), el("span", { class: "switch__state", id: "side-state" }, "Reading…")),
-      el("div", { class: "switch__panel" }, form, error, el("a", { class: "link", href: "./" }, "Your vaults")),
+      el("summary", { class: "switch__now", title: "Your vaults" }, el("span", { class: "switch__name" }, vault), el("span", { class: "switch__state", id: "side-state" }, "Reading…")),
+      el(
+        "div",
+        { class: "switch__panel" },
+        el("p", { class: "switch__label" }, "Your vaults"),
+        el("div", { class: "switch__mine", id: "switch-mine" }),
+        el("p", { class: "switch__label" }, "Or open one by its name"),
+        form,
+        error,
+        el("a", { class: "link", href: "?create=1" }, "Create a vault"),
+      ),
     );
+    switcher.addEventListener("toggle", () => switcher.open && renderSwitchMine());
+    const yours = navLink("./", "Your vaults");
+    // It opens the list at the top rather than leaving this vault.
+    yours.addEventListener("click", (event) => {
+      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      switcher.open = true;
+      switcher.querySelector("summary").focus();
+    });
     $("side-body").replaceChildren(
       switcher,
       el("nav", { class: "side__nav", "aria-label": "This vault" }, ...VIEWS.map(([id, label, count]) => navLink(`#${id}`, label, { count, view: id }))),
-      el("nav", { class: "side__nav side__more", "aria-label": "Vaults" }, navLink("./", "Your vaults"), navLink("?create=1", "Create a vault")),
+      el("nav", { class: "side__nav side__more", "aria-label": "Vaults" }, yours, navLink("?create=1", "Create a vault")),
       el(
         "div",
         { class: "side__meta" },
@@ -3009,6 +3195,7 @@
       ),
     );
     applyView();
+    renderSwitchMine();
   }
 
   /** What the sidebar says about the vault, after each read. */
@@ -3046,6 +3233,8 @@
       ]);
       // Checked until it passes: a trusted build with no full-access key cannot change.
       if (state.genuine !== true) state.genuine = await isGenuine(vault).catch(() => null);
+      if (run !== state.run) return;
+      if (state.genuine === true) noteVault(vault, status);
       await readHistory(vault, status.token);
       if (run !== state.run) return;
       state.balance = balance;
@@ -3144,6 +3333,11 @@
     document.title = "Create a vault: Svalin Guard";
     showWithoutVault("create-block");
     create.active = true;
+    if (!create.running && !create.record && !create.done) {
+      create.page = 1;
+      create.error = "";
+      create.notice = "";
+    }
     renderCreate();
     loadSettings().catch(() => {});
     const record = await deviceGet(SETUP_RECORD).catch(() => null);
@@ -3157,10 +3351,19 @@
       renderCreate();
       return;
     }
+    if (create.onChain) return void runSetup(() => finishSetup(record));
+    // Refused by the wallet earlier on this page: the form, as it was.
+    if (create.unpaid) return void renderCreate();
     // The wallet was asked to pay for this account, for instance on a phone that left the page to
-    // approve. Go on from where it stopped: this waits for the account if it is still on its way,
-    // and if it fails, the buttons to try again show.
-    runSetup(() => finishSetup(record));
+    // approve. A payment on its way arrives within seconds; when none does, the wallet did not pay,
+    // and the form shows again. Creating the vault then reuses this setup's key.
+    await runSetup(() => finishSetup(record, { tries: 6 }));
+    if (create.record === record && !create.onChain) {
+      create.unpaid = true;
+      create.error = "";
+      create.notice = "Your wallet did not pay for the vault you started earlier, so nothing was spent. You can create it again.";
+      renderCreate();
+    }
   }
 
   function showStart() {
@@ -3168,6 +3371,91 @@
     showWithoutVault("start-block");
     mine.active = true;
     renderMine();
+    $("open-error").textContent = "";
+    $("open-unfinished").hidden = true;
+    deviceGet(SETUP_RECORD)
+      .then(async (record) => {
+        if (record?.setup && (await paidFor(record).catch(() => false)) && mine.active) $("open-unfinished").hidden = false;
+      })
+      .catch(() => {});
+  }
+
+  /** The parts a vault shows, hidden again when another part of the page opens in place. */
+  const VAULT_PARTS = ["fund", "lead", "numbers", "owner-block", "peek-block", "recent-block", "sentences-block", "change-block", "held-block", "decisions-block", "terms-block", "rules-block"];
+
+  /** Clears what the page showed, before another part of it opens in place. */
+  function leave() {
+    state.run += 1;
+    clearInterval(state.timer);
+    state.vault = "";
+    state.status = null;
+    state.held = null;
+    state.net = NETWORKS.testnet;
+    wallet.open = new Set();
+    wallet.decisions = new Map();
+    wallet.confirmFreeze = false;
+    wallet.confirmRevoke = false;
+    // A finished vault is not shown again to someone who left it for another part of the page.
+    if (create.active && create.done) create.done = null;
+    create.active = false;
+    mine.active = false;
+    say("");
+    for (const id of ["start-block", "create-block", ...VAULT_PARTS]) $(id).hidden = true;
+    $("vault-intro").hidden = false;
+    $("side-body").replaceChildren();
+    $("bar-wallet").replaceChildren();
+    document.querySelector(".shell").classList.remove("shell--plain");
+    scrollTo(0, 0);
+  }
+
+  let shown = null;
+
+  /** Shows the part of the page the address asks for: a vault, the form that creates one, or the start. */
+  function route() {
+    if (shown !== null) leave();
+    shown = location.search;
+    const params = new URLSearchParams(location.search);
+    const asked = params.get("vault")?.trim().toLowerCase();
+    if (asked && ACCOUNT.test(asked)) show(asked);
+    else if (params.has("create")) showCreate();
+    else showStart();
+  }
+
+  /**
+   * Opens another part of the page in place. Loading the page again would start the wallet over,
+   * and a wallet slow to answer then looks signed out.
+   */
+  function go(href) {
+    const url = new URL(href, location.href);
+    const asked = url.searchParams.get("vault")?.trim().toLowerCase();
+    const net = asked && ACCOUNT.test(asked) && !asked.endsWith(".testnet") ? NETWORKS.mainnet : NETWORKS.testnet;
+    // A wallet's connection belongs to one network: another network starts the page afresh.
+    if (net !== state.net || (wallet.network && wallet.network !== net.name)) return void location.assign(url.href);
+    history.pushState(null, "", url.href);
+    route();
+  }
+
+  /** A link to another part of this page opens in place; see `go`. */
+  function followLink(event) {
+    const link = event.target.closest?.("a[href]");
+    if (!link || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || link.target || link.hasAttribute("download")) return;
+    const url = new URL(link.href, location.href);
+    if (url.origin !== location.origin || url.pathname !== location.pathname) return;
+    // A part of the same vault is left to the browser, as before.
+    if (url.search === location.search && url.hash && url.hash !== location.hash) return;
+    event.preventDefault();
+    if (url.search !== location.search) return void go(url.href);
+    if (url.hash !== location.hash) {
+      history.pushState(null, "", url.href);
+      if (state.vault) applyView();
+    }
+    scrollTo(0, 0);
+  }
+
+  function start() {
+    route();
+    document.addEventListener("click", followLink);
+    addEventListener("popstate", () => location.search !== shown && route());
     $("open").addEventListener("submit", (event) => {
       event.preventDefault();
       const vault = $("open-name").value.trim().toLowerCase();
@@ -3175,21 +3463,8 @@
         $("open-error").textContent = "That is not a NEAR account name.";
         return;
       }
-      location.search = `?vault=${vault}`;
+      go(`?vault=${vault}`);
     });
-    deviceGet(SETUP_RECORD)
-      .then((record) => {
-        if (record?.setup) $("open-unfinished").hidden = false;
-      })
-      .catch(() => {});
-  }
-
-  function start() {
-    const params = new URLSearchParams(location.search);
-    const asked = params.get("vault")?.trim().toLowerCase();
-    if (asked && ACCOUNT.test(asked)) show(asked);
-    else if (params.has("create")) showCreate();
-    else showStart();
     $("csv").addEventListener("click", downloadCsv);
     addEventListener("hashchange", () => {
       if (!state.vault) return;
