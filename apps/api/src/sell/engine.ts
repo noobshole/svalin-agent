@@ -37,6 +37,8 @@ export type PoolSnapshot = {
   /** CoinGecko counts a "sell" as the base token sold for the quote token. */
   buys24h: number;
   sells24h: number;
+  /** Left out of CoinGecko's list on this read but listed within the last hour, so read again by address. */
+  remembered?: boolean;
 };
 
 /** The mint read from Solana: what its issuer can do, and the supply in whole tokens. */
@@ -139,6 +141,7 @@ export function assessPool(pool: PoolSnapshot, mint: string, moneyPrices: Record
     sells24h: tokenIsBase ? pool.sells24h : pool.buys24h,
     counted: leftOut === undefined,
     ...(leftOut ? { leftOut } : {}),
+    ...(pool.remembered ? { remembered: true } : {}),
   };
 }
 
@@ -305,7 +308,12 @@ export function assessSale(input: SellInputs, saleUsd = DEFAULT_SALE_USD): Solan
     issuer,
     // Counted pools first, then the most money.
     pools: [...pools].sort((a, b) => Number(b.counted) - Number(a.counted) || b.realMoneyUsd - a.realMoneyUsd),
-    data: { poolsAt: input.poolsAt, solanaSlot: slot, poolsListed: pools.length },
+    data: {
+      poolsAt: input.poolsAt,
+      solanaSlot: slot,
+      poolsListed: pools.filter((pool) => !pool.remembered).length,
+      poolsRemembered: pools.filter((pool) => pool.remembered).length,
+    },
     version: SOLANA_SELL_VERSION,
     attribution: SELL_ATTRIBUTION,
     note: SELL_NOTE,

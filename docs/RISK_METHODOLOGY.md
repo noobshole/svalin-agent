@@ -359,16 +359,21 @@ in its reasons. The paid check does.
 
 ## Solana sell check
 
-`GET /v1/demo/sell/{mint}` (version `2026-12.1`, `apps/api/src/sell/`) answers one question about a
+`GET /v1/demo/sell/{mint}` (version `2026-12.2`, `apps/api/src/sell/`) answers one question about a
 Solana token: if I sell it now, what would I really get, and can anyone stop me? It is free, with
 its own daily allowance (30 per visitor) apart from the other free calls. The rules are one pure
 function (`engine.ts`). Two readers gather its inputs, each answer carries the time and the Solana
 slot they were read at, and the readings are reused for one minute.
 
 **Inputs.** The token's mint account, read from Solana (`getAccountInfo`, through Helius in
-production). The first 20 pools CoinGecko's onchain API lists for the token, with each pool's
-24-hour buys and sells and its listed liquidity. Both sides' token balances, read for the pools
-paired with money only (`include_composition`). One USD price each for SOL, USDC and USDT, read
+production). The first 20 pools CoinGecko's onchain API lists for the token, the busiest first,
+with each pool's 24-hour buys and sells and its listed liquidity. Both sides' token
+balances, read for the pools paired with money only (`include_composition`). CoinGecko's list now
+and then leaves a pool out for a while (on 9 December 2026 a fake USDT's biggest pool, for about 80
+minutes), so a pool the list gave for the token within the last hour is read again by its address,
+in the same balance call (at most 10, the most recently listed), and marked `remembered`. The
+memory is kept by each running copy of the
+API, so a copy that has just started has none. One USD price each for SOL, USDC and USDT, read
 once per answer and reused for a minute. The CoinGecko reader (`coingecko.ts`) is the only part
 that knows CoinGecko's formats, so a reader of pools straight from Solana can replace it.
 
@@ -434,7 +439,7 @@ in a day, and which a real route sold for less than a cent on 3 December (block)
 - Exit value and exit prices model a token's Rhea pools as one constant-product pool. Concentrated
   liquidity can fill a small sale better and a large one worse than that, and a token that also
   trades on other chains or exchanges could fetch more there.
-- The Solana sell check sees the first 20 pools CoinGecko lists for a token, and treats
+- The Solana sell check sees the 20 busiest pools CoinGecko lists for a token, and treats
   concentrated-liquidity pools (Orca, Raydium CLMM, Meteora DLMM) as constant-product ones. Both
   make it cautious: checked against live swap routes on 9 December 2026, it put the loss higher
   than the routes did for every sale tried, close for thin tokens and well above for deep ones such
@@ -468,4 +473,5 @@ in a day, and which a real route sold for less than a cent on 3 December (block)
   long-tail NEAR token by its liquidity grade; the other weights and the thresholds are unchanged
   since 2026-10.1. The payee check is versioned apart: 2026-10.2
   added look-alike NEAR names, 2026-10.3 look-alikes of well-known NEAR accounts, and 2026-12.1
-  counts the USDC payments a barely used Solana wallet received.
+  counts the USDC payments a barely used Solana wallet received. The Solana sell check is versioned
+  apart too: 2026-12.2 keeps reading a pool CoinGecko listed for the token in the last hour.

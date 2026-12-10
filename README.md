@@ -118,7 +118,7 @@ Each step needs no account and no key.
 6. **The tests pass.**
 
    ```bash
-   pnpm install && pnpm build && pnpm test    # 316 API, 38 MCP and 5 website tests
+   pnpm install && pnpm build && pnpm test    # 321 API, 38 MCP and 5 website tests
    cd guard && cargo test                     # 201 tests: the vault, the registry, the check program
    ```
 
@@ -256,9 +256,11 @@ How the CoinGecko API is used:
 - `/onchain/networks/solana/pools/multi/{pools}?include_composition=true` gives both sides' balances,
   read only for pools paired with SOL, USDC or USDT. That balance is the real money.
 - `/onchain/simple/networks/solana/token_price/{mints}` prices SOL, USDC and USDT once per answer.
-- At most three calls per token, and answers are reused for a minute. The CoinGecko reader is one
-  file, [`apps/api/src/sell/coingecko.ts`](apps/api/src/sell/coingecko.ts). Nothing else depends on
-  CoinGecko's formats.
+- At most three calls per token, and answers are reused for a minute. A pool the list gave within
+  the last hour but leaves out now is still read by its address, in the same balance call, and
+  marked `remembered`, because the list now and then drops a pool for a while. The CoinGecko
+  reader is one file, [`apps/api/src/sell/coingecko.ts`](apps/api/src/sell/coingecko.ts). Nothing
+  else depends on CoinGecko's formats.
 
 How Solana is used:
 

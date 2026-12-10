@@ -7,7 +7,7 @@ import { CoinGeckoPools } from "../src/sell/coingecko.js";
 import { assessPool, assessSale, feeProceeds, largestSaleWithFee, type MintFacts, type PoolSnapshot, type SellInputs } from "../src/sell/engine.js";
 import { imitatedToken, symbolSkeleton } from "../src/sell/imitation.js";
 import { base58Bytes, mintFacts, type ParsedMintAccount } from "../src/sell/mint.js";
-import { SolanaSellChecker } from "../src/sell/sell-check.js";
+import { PoolMemory, REMEMBERED_PER_ANSWER, SolanaSellChecker } from "../src/sell/sell-check.js";
 import fakeMulti from "./fixtures/sell/fake-usdt-multi.json" with { type: "json" };
 import fakePools from "./fixtures/sell/fake-usdt-pools.json" with { type: "json" };
 import jupMint from "./fixtures/sell/jup-mint.json" with { type: "json" };
@@ -316,7 +316,7 @@ describe("issuer powers from the mint", () => {
   });
 });
 
-/** A fetch that answers CoinGecko's three calls from the captured fake USDT data. */
+/** A fetch that answers CoinGecko's three calls from the captured fake USDT data (balances only, as captured). */
 function coingeckoFetch(calls: string[] = []) {
   return vi.fn(async (input: string | URL | Request, _init?: RequestInit) => {
     const url = String(input);
@@ -347,7 +347,7 @@ describe("sell check on the fake USDT captured on 9 Dec 2026", () => {
     expect(codes(result)).toEqual(["imitates-known", "thin", "shown-vs-real"]);
     // The price comes from the deepest real pool (USDC), not the fake-against-fake pool listed first.
     expect(result.priceUsd).toBeCloseTo(0.99979675, 6);
-    expect(result.data).toEqual({ poolsAt: new Date(NOW).toISOString(), solanaSlot: 479_237_627, poolsListed: 9 });
+    expect(result.data).toEqual({ poolsAt: new Date(NOW).toISOString(), solanaSlot: 479_237_627, poolsListed: 9, poolsRemembered: 0 });
     // Three calls: pools, balances for the pools paired with money only, and prices.
     expect(calls).toHaveLength(3);
     const multi = calls.find((url) => url.includes("/pools/multi/"))!;
@@ -386,6 +386,117 @@ describe("sell check on the fake USDT captured on 9 Dec 2026", () => {
       code: "not_a_token",
     });
     expect(fetchImpl).not.toHaveBeenCalled();
+  });
+});
+
+describe("steady answers when CoinGecko's list leaves a pool out", () => {
+  const BIG = "A8XJN91vJCSMcEqoNXT5UmiupLV1BSTCQwZi5JAmm6ZF";
+  const MINUTE = 60_000;
+  const plainReader = { readMint: async () => ({ slot: 479_237_627, account: jupMint.result.value as ParsedMintAccount }) };
+  /** The multi-pool call as CoinGecko really answers it: each pool's sides, prices and trades, plus balances, but no token_price_usd. */
+  const fullMulti = {
+    data: fakeMulti.data.map((balances) => {
+      const listed = fakePools.data.find((entry) => entry.attributes.address === balances.attributes.address)!;
+      const { token_price_usd: _listPrice, ...attributes } = listed.attributes;
+      return { ...listed, attributes: { ...attributes, ...balances.attributes } };
+    }),
+  };
+  /** The captured fake USDT, with the list leaving out the biggest pool when `state.listDrops`, and the multi call when `state.multiDrops`. */
+  function flakyFetch(state: { listDrops: boolean; multiDrops?: boolean }, calls: string[]) {
+    return vi.fn(async (input: string | URL | Request) => {
+      const url = String(input);
+      calls.push(url);
+      if (url.includes("/simple/networks/solana/token_price/")) {
+        return Response.json({ data: { attributes: { token_prices: { [SOL]: "60", [USDC]: "1", [USDT]: "1" } } } });
+      }
+      if (url.includes("/pools/multi/")) {
+        return Response.json(state.multiDrops ? { data: fullMulti.data.filter((entry) => entry.attributes.address !== BIG) } : fullMulti);
+      }
+      if (url.includes(`/tokens/${FAKE_USDT}/pools`)) {
+        return Response.json(state.listDrops ? { ...fakePools, data: fakePools.data.filter((entry) => entry.attributes.address !== BIG) } : fakePools);
+      }
+      return new Response("{}", { status: 404 });
+    });
+  }
+
+  it("still reads, by address, a pool the list gave within the hour, in the same call", async () => {
+    const state = { listDrops: false };
+    const calls: string[] = [];
+    let now = NOW;
+    const checker = new SolanaSellChecker(new CoinGeckoPools(undefined, flakyFetch(state, calls) as typeof fetch), plainReader, () => now);
+    const before = assessSale(await checker.read(FAKE_USDT));
+
+    state.listDrops = true;
+    now = NOW + 30 * MINUTE;
+    calls.length = 0;
+    const after = assessSale(await checker.read(FAKE_USDT));
+
+    expect(after.realMoneyUsd).toBe(before.realMoneyUsd);
+    expect(after.shownLiquidityUsd).toBe(before.shownLiquidityUsd);
+    expect(after.verdict).toBe(before.verdict);
+    // The price comes from the same pool, now from its USDT-side price rather than the list's.
+    expect(after.priceUsd).toBeCloseTo(before.priceUsd!, 3);
+    expect(after.pools.find((entry) => entry.address === BIG)).toMatchObject({ remembered: true, counted: true });
+    expect(before.pools.some((entry) => entry.remembered)).toBe(false);
+    expect(after.data).toMatchObject({ poolsListed: 8, poolsRemembered: 1 });
+    // No extra call: one list read and one balance read, which carries the remembered pool (prices are reused for a minute).
+    expect(calls.filter((url) => !url.includes("/token_price/"))).toHaveLength(2);
+    expect(calls.find((url) => url.includes("/pools/multi/"))).toContain(BIG);
+  });
+
+  it("forgets a pool an hour after the list last gave it", async () => {
+    const state = { listDrops: false };
+    let now = NOW;
+    const checker = new SolanaSellChecker(new CoinGeckoPools(undefined, flakyFetch(state, []) as typeof fetch), plainReader, () => now);
+    const before = assessSale(await checker.read(FAKE_USDT));
+
+    state.listDrops = true;
+    now = NOW + 61 * MINUTE;
+    const after = assessSale(await checker.read(FAKE_USDT));
+    expect(after.pools.some((entry) => entry.address === BIG)).toBe(false);
+    expect(after.data.poolsRemembered).toBe(0);
+    expect(after.realMoneyUsd).toBeLessThan(before.realMoneyUsd);
+  });
+
+  it("drops a remembered pool CoinGecko no longer knows", async () => {
+    const state = { listDrops: false, multiDrops: false };
+    let now = NOW;
+    const checker = new SolanaSellChecker(new CoinGeckoPools(undefined, flakyFetch(state, []) as typeof fetch), plainReader, () => now);
+    await checker.read(FAKE_USDT);
+    Object.assign(state, { listDrops: true, multiDrops: true });
+    now = NOW + 10 * MINUTE;
+    const after = assessSale(await checker.read(FAKE_USDT));
+    expect(after.pools.some((entry) => entry.address === BIG)).toBe(false);
+    expect(after.data.poolsRemembered).toBe(0);
+  });
+
+  it("reads at most 10 remembered pools per answer, the most recently listed", async () => {
+    const memory = new PoolMemory();
+    for (let index = 0; index < 15; index++) memory.note(TOKEN, [`old${index}`], NOW + index);
+    const asked: string[][] = [];
+    const reader = {
+      tokenPools: async () => ({ symbol: "TKN", name: "Token", pools: [] }),
+      readPools: async (addresses: string[]) => {
+        asked.push(addresses);
+        return new Map<string, PoolSnapshot>();
+      },
+      moneyPrices: async () => PRICES,
+    };
+    const checker = new SolanaSellChecker(reader, plainReader, () => NOW + 20, memory);
+    await checker.read(TOKEN);
+    expect(asked).toEqual([Array.from({ length: REMEMBERED_PER_ANSWER }, (_, index) => `old${index + 5}`)]);
+  });
+
+  it("keeps the memory bounded: the oldest token and the oldest pools go first", () => {
+    const memory = new PoolMemory(10 * MINUTE, 2, 3);
+    memory.note("a", ["a1"], NOW);
+    memory.note("b", ["b1"], NOW);
+    memory.note("c", ["c1"], NOW);
+    expect(memory.recall("a", NOW)).toEqual([]);
+    expect(memory.recall("c", NOW)).toEqual(["c1"]);
+    memory.note("c", ["c2", "c3", "c4"], NOW + MINUTE);
+    expect(memory.recall("c", NOW + MINUTE)).toEqual(["c2", "c3", "c4"]);
+    expect(memory.recall("c", NOW + 12 * MINUTE)).toEqual([]);
   });
 });
 

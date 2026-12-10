@@ -12,7 +12,12 @@ import type { PoolSnapshot } from "./engine.js";
 
 type FetchLike = typeof fetch;
 
-/** Pools CoinGecko lists on a token's first page; the multi-pool call takes up to 30 addresses. */
+/**
+ * Only the first page of a token's pools is read: its 20 busiest. Checked 10 Dec 2026, a second page
+ * added about 5% more real money for JUP, and for PYUSD only pools nobody had traded in a day,
+ * listing $313M between them, which would have made a real dollar coin look faked.
+ * The multi-pool call takes up to 30 addresses.
+ */
 const MULTI_POOL_LIMIT = 30;
 const MONEY_PRICE_TTL_MS = 60_000;
 
@@ -24,6 +29,8 @@ type RawPool = {
     reserve_in_usd?: string | null;
     pool_created_at?: string | null;
     token_price_usd?: string | null;
+    base_token_price_usd?: string | null;
+    quote_token_price_usd?: string | null;
     base_token_balance?: string | null;
     quote_token_balance?: string | null;
     transactions?: { h24?: { buys?: number; sells?: number } };
@@ -40,8 +47,8 @@ export type TokenPools = {
 
 export interface PoolReader {
   tokenPools(mint: string): Promise<TokenPools>;
-  /** Both sides' balances of each pool, by pool address. */
-  balances(addresses: string[]): Promise<Map<string, { base: number | null; quote: number | null }>>;
+  /** Pools by address, read fresh with both sides' balances, as seen from the token `mint`. */
+  readPools(addresses: string[], mint: string): Promise<Map<string, PoolSnapshot>>;
   moneyPrices(): Promise<Record<SellMoney, number>>;
 }
 
@@ -74,19 +81,18 @@ export class CoinGeckoPools implements PoolReader {
       true,
     );
     const token = body?.included?.find((entry) => entry.type === "token" && entry.attributes?.address === mint)?.attributes;
-    const pools = (body?.data ?? []).map((pool) => this.snapshot(pool)).filter((pool): pool is PoolSnapshot => pool !== null);
+    const pools = (body?.data ?? []).map((pool) => this.snapshot(pool, mint)).filter((pool): pool is PoolSnapshot => pool !== null);
     return { symbol: token?.symbol ?? null, name: token?.name ?? null, pools };
   }
 
-  async balances(addresses: string[]): Promise<Map<string, { base: number | null; quote: number | null }>> {
-    const found = new Map<string, { base: number | null; quote: number | null }>();
+  async readPools(addresses: string[], mint: string): Promise<Map<string, PoolSnapshot>> {
+    const found = new Map<string, PoolSnapshot>();
     for (let start = 0; start < addresses.length; start += MULTI_POOL_LIMIT) {
       const batch = addresses.slice(start, start + MULTI_POOL_LIMIT).map(encodeURIComponent).join(",");
       const body = await this.get<{ data?: RawPool[] }>(`/networks/solana/pools/multi/${batch}?include_composition=true`);
-      for (const pool of body?.data ?? []) {
-        const attributes = pool.attributes;
-        if (!attributes?.address) continue;
-        found.set(attributes.address, { base: number(attributes.base_token_balance), quote: number(attributes.quote_token_balance) });
+      for (const raw of body?.data ?? []) {
+        const pool = this.snapshot(raw, mint);
+        if (pool) found.set(pool.address, pool);
       }
     }
     return found;
@@ -112,21 +118,25 @@ export class CoinGeckoPools implements PoolReader {
     return value;
   }
 
-  private snapshot(pool: RawPool): PoolSnapshot | null {
+  /** One pool from either call: the token's pools list (no balances) or the multi-pool call (balances, no token price). */
+  private snapshot(pool: RawPool, mint: string): PoolSnapshot | null {
     const attributes = pool.attributes;
     if (!attributes?.address) return null;
     const transactions = attributes.transactions?.h24;
+    const baseMint = idAddress(pool.relationships?.base_token);
     return {
       address: attributes.address,
       dex: pool.relationships?.dex?.data?.id ?? "unknown",
       name: attributes.name ?? "",
-      baseMint: idAddress(pool.relationships?.base_token),
+      baseMint,
       quoteMint: idAddress(pool.relationships?.quote_token),
-      baseBalance: null,
-      quoteBalance: null,
+      baseBalance: number(attributes.base_token_balance),
+      quoteBalance: number(attributes.quote_token_balance),
       reserveUsd: number(attributes.reserve_in_usd) ?? 0,
-      // On a token's pools list this is the price of that token, whichever side of the pool it is on.
-      tokenPriceUsd: number(attributes.token_price_usd),
+      // On a token's pools list this is the price of that token, whichever side of the pool it is on;
+      // the multi-pool call gives each side's price instead.
+      tokenPriceUsd:
+        number(attributes.token_price_usd) ?? number(baseMint === mint ? attributes.base_token_price_usd : attributes.quote_token_price_usd),
       createdAt: attributes.pool_created_at ?? null,
       buys24h: Math.max(0, Math.trunc(transactions?.buys ?? 0)),
       sells24h: Math.max(0, Math.trunc(transactions?.sells ?? 0)),

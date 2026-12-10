@@ -34,7 +34,7 @@ function poolStatus(pool: SellPool) {
   return leftOutLabel[pool.leftOut];
 }
 
-/** The most pools listed under a sell check; the API returns up to 20. */
+/** The most pools listed under a sell check; the API returns up to 20, plus any it remembered. */
 const POOLS_SHOWN = 6;
 
 /** One sentence for the verdict, shown under the address on the scan page. */
@@ -129,6 +129,9 @@ function SellView({ sell, freeLeft }: { sell: SolanaSellCheck; freeLeft: number 
                 <span className="min-w-0">
                   {pool.pair || "Unnamed pool"} <span className="text-mutedForeground">on {pool.dex}</span>
                   <span className="block text-sm text-mutedForeground">{poolStatus(pool)}</span>
+                  {pool.remembered ? (
+                    <span className="block text-sm text-mutedForeground">Missing from CoinGecko’s list just now, so read by its address</span>
+                  ) : null}
                 </span>
                 <span className="text-sm tabular-nums sm:text-right">
                   {formatUsd(pool.realMoneyUsd)} real
