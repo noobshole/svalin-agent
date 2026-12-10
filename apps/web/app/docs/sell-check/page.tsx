@@ -81,7 +81,7 @@ export default function SellCheckDocsPage() {
       <h2 id="limits">What it cannot see</h2>
       <ul>
         <li>
-          It reads the first 20 pools listed for a token and treats concentrated pools as simple ones. Both make it cautious. Checked against live swap routes,
+          It reads the 20 busiest pools listed for a token and treats concentrated pools as simple ones. Both make it cautious. Checked against live swap routes,
           it put the loss higher than the routes did for every sale tried, close for thin tokens and well above for deep ones.
         </li>
         <li>A pool’s trades in the last day show that someone could trade in it, not that every seller can.</li>

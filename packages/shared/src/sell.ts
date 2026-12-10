@@ -4,7 +4,7 @@ import { z } from "zod";
  * The Solana sell check answers "if I sell this token now, what would I really get, and can the
  * issuer stop me?". It is live, not an edition, so it is versioned on its own.
  */
-export const SOLANA_SELL_VERSION = "2026-12.1";
+export const SOLANA_SELL_VERSION = "2026-12.2";
 
 /** Money a Solana token can be sold for, by mint address, never by name: wrapped SOL, USDC and USDT. */
 export const SOLANA_SELL_MONEY = {
@@ -34,6 +34,11 @@ export const sellPoolSchema = z.object({
   counted: z.boolean(),
   /** Why its money is left out: no SOL, USDC or USDT in it, under a day old, or nobody traded in it for 24 hours. */
   leftOut: z.enum(["no-money", "newer-than-a-day", "no-trades-in-24h"]).optional(),
+  /**
+   * CoinGecko's list left this pool out on this read, but listed it for this token within the last
+   * hour, so it was read again by its address. Its numbers are as fresh as the others'.
+   */
+  remembered: z.boolean().optional(),
 });
 
 /** What the token's mint, read from Solana itself, lets its issuer do. */
@@ -110,7 +115,10 @@ export const solanaSellCheckSchema = z.object({
     /** When the pool data was read from CoinGecko, and at which Solana slot the mint was read. */
     poolsAt: z.string(),
     solanaSlot: z.number().int().nonnegative(),
+    /** Pools from CoinGecko's list on this read: the token's 20 busiest at most. */
     poolsListed: z.number().int().nonnegative(),
+    /** Pools the list left out this time but gave within the last hour, read again by address (10 at most). */
+    poolsRemembered: z.number().int().nonnegative(),
   }),
   version: z.string(),
   attribution: z.string(),
