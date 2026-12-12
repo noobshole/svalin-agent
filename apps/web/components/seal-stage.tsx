@@ -94,7 +94,6 @@ export function SealStage({ children }: { children: ReactNode }) {
     let height = 0;
     let pixelRatio = 1;
     let R = 0;
-    let startY = 0;
     let sideX = 0;
     let anchors: number[] = [];
     let images: HTMLCanvasElement[] = [];
@@ -180,10 +179,8 @@ export function SealStage({ children }: { children: ReactNode }) {
         }
       }
       const w = smooth(0.3, 0.72, t);
-      const sideY = height * 0.5;
-      const moved = segment === 0 ? smooth(0, 0.6, t) : 1;
-      const x = mix(width * 0.5, sideX, moved);
-      const y = mix(startY, sideY, moved);
+      const x = sideX;
+      const y = height * 0.5;
       const rotation = (window.scrollY / height) * 0.32;
       const toBlue = segment === 0 ? 0 : segment === 1 ? smooth(0.35, 0.68, t) : 1;
 
@@ -210,7 +207,6 @@ export function SealStage({ children }: { children: ReactNode }) {
     }
 
     function measure() {
-      startY = height * 0.46;
       const blocks = Array.from(stage!.querySelectorAll("[data-beat]"));
       anchors = [
         height * 0.6,

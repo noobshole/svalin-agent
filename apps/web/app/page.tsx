@@ -124,30 +124,17 @@ export default function HomePage() {
     <SealStage>
       <main>
         <section className="hero page">
-          <h1>
-            <span className="hero__top">
-              <span className="hero__side hero__left">
-                Svalin <br />
-                checks
-              </span>{" "}
-              <span className="hero__side hero__right">
-                the <br />
-                address
-              </span>
-            </span>{" "}
-            <span className="hero__last">
-              before your <br />
-              AI agent pays.
-            </span>
-          </h1>
-          <div className="hero__seal">
-            <HeroSeal />
-          </div>
-          <div className="hero__foot">
-            <p>The answer is allow, caution or block, on NEAR and Solana. Svalin only reads public data, so it can never move your money.</p>
+          <div className="hero__text">
+            <h1 className="display">
+              <span className="dim">Svalin checks the address</span> before your AI agent pays.
+            </h1>
+            <p className="lede">The answer is allow, caution or block, on NEAR and Solana. Svalin only reads public data, so it can never move your money.</p>
             <Link className="btn justify-self-start" href="/scan">
               Scan an address free
             </Link>
+          </div>
+          <div className="hero__seal">
+            <HeroSeal />
           </div>
         </section>
 
