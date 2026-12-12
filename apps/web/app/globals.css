@@ -689,47 +689,19 @@ summary::-webkit-details-marker {
   position: relative;
   z-index: 1;
   min-height: 100svh;
+  display: grid;
+  align-content: center;
+  padding-block: calc(var(--header) + 16px);
 }
-.hero h1 {
-  font-weight: 300;
-}
-.hero__top {
-  display: contents;
+.hero__text {
+  display: grid;
+  gap: 28px;
+  min-width: 0;
+  max-width: min(40vw, 46rem);
 }
 .hero__seal,
 .beat__seal {
   display: none;
-}
-.hero__side,
-.hero__last {
-  display: block;
-  position: absolute;
-  line-height: 1;
-  letter-spacing: -0.03em;
-}
-.hero__side {
-  top: calc(46svh - 1em);
-  font-size: min(11rem, calc((min(100vw, var(--page-max)) - 2 * var(--R) - 2 * var(--gut)) / 2 / 4.5));
-  color: hsl(var(--soft-ink));
-}
-.hero__left {
-  left: max(var(--gut), env(safe-area-inset-left, 0px));
-}
-.hero__right {
-  right: max(var(--gut), env(safe-area-inset-right, 0px));
-}
-.hero__last {
-  right: max(var(--gut), env(safe-area-inset-right, 0px));
-  bottom: calc(40px - 0.15em);
-  font-size: clamp(44px, 5vw, 6.5rem);
-}
-.hero__foot {
-  position: absolute;
-  left: max(var(--gut), env(safe-area-inset-left, 0px));
-  bottom: 40px;
-  display: grid;
-  gap: 18px;
-  max-width: 22em;
 }
 .beat {
   position: relative;
@@ -777,50 +749,23 @@ summary::-webkit-details-marker {
   }
   .hero {
     min-height: 0;
-    display: grid;
-    gap: 20px;
-    padding-top: calc(var(--header) + 8px);
+    gap: 24px;
+    padding-top: calc(var(--header) + 16px);
     padding-bottom: 56px;
   }
-  .hero h1 {
+  /* The seal sits between the headline and the words, so the button stays on the first screen. */
+  .hero__text {
     display: contents;
   }
-  .hero__top {
-    order: 1;
-    display: block;
-    font-size: clamp(44px, 13vw, 84px);
-    line-height: 1.04;
-    letter-spacing: -0.03em;
-    text-wrap: balance;
-    color: hsl(var(--soft-ink));
-  }
-  .hero__side {
-    position: static;
-    display: inline;
-    font-size: inherit;
-    line-height: inherit;
-    color: inherit;
-  }
-  .hero__side br {
-    display: none;
+  .hero__text > h1 {
+    order: -2;
   }
   .hero__seal {
-    order: 2;
     display: block;
+    order: -1;
     justify-self: center;
-    width: 100%;
-    max-width: 560px;
-  }
-  .hero__last {
-    order: 3;
-    position: static;
-    font-size: clamp(44px, 13vw, 84px);
-    line-height: 1.04;
-  }
-  .hero__foot {
-    order: 4;
-    position: static;
-    max-width: none;
+    width: 72%;
+    max-width: 420px;
   }
   .beat {
     display: block;
