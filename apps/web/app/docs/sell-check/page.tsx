@@ -71,11 +71,11 @@ export default function SellCheckDocsPage() {
         <Link href="/docs/mcp">MCP server</Link>. It is free, 30 checks a day per visitor, apart from the other free calls.
       </p>
       <p>
-        Pool data comes from{" "}
+        Powered by{" "}
         <a href="https://www.coingecko.com/en/api" rel="noreferrer" target="_blank">
-          CoinGecko
+          CoinGecko API
         </a>
-        ’s onchain API, read at most a minute before the answer. Every answer carries the time its pools were read and the Solana slot its mint was read at.
+        . Pools are read at most a minute before the answer, and every answer carries the time they were read and the Solana slot its mint was read at.
       </p>
 
       <h2 id="limits">What it cannot see</h2>

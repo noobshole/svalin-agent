@@ -4,7 +4,7 @@ import Link from "next/link";
 import { Seal } from "@/components/seal";
 
 export const metadata: Metadata = {
-  title: "Svalin Guard — your agent can ask, the vault decides",
+  title: "Svalin Guard — a vault for your AI agent’s money",
   description: "A vault on NEAR for an AI agent’s money. The agent can only ask to pay, and the contract pays, holds or refuses. On NEAR’s test network.",
 };
 
@@ -41,7 +41,7 @@ export default function GuardPage() {
       <section className="grid4 items-center">
         <div className="grid content-start gap-6 lg:col-span-2">
           <h1 className="display">
-            <span className="dim">Your agent can ask.</span> The vault decides.
+            <span className="dim">A vault that decides</span> what your AI agent may spend.
           </h1>
           <p className="lede">
             Svalin Guard is a vault on NEAR that holds an AI agent’s money. It pays, holds the payment for you, or refuses it, by limits you set. The rules are in

@@ -238,7 +238,16 @@ Found a security issue? Report it privately: see [SECURITY.md](SECURITY.md).
 Listings add up both sides of a pool and price the token's side at the token's own price, so a pool
 holding billions of a token against $5 lists billions. On 9 December 2026 a token spelling USDT in
 Armenian, Cyrillic and Cherokee letters listed $12.45 billion of liquidity and held $6.30. The sell
-check counts only what a seller could take out, then judges one sale ($1,000, or `?amountUsd=`):
+check counts only what a seller could take out, then judges one sale ($1,000, or `?amountUsd=`).
+On 12 December none of its pools with real money had traded in 24 hours, so nothing counted:
+
+![The Scan page blocks a token that spells USDT with look-alike letters. Listings show $2.3 billion of liquidity, and a seller could take out $0.00.](docs/images/sell-check-block.png)
+
+| Each pool, and why it does not count | A token with real money behind it |
+| --- | --- |
+| ![The fake token's pools. One lists $616.1 million and holds $1.29.](docs/images/sell-check-pools.png) | ![The Scan page allows JUP. Selling $1,000 of it would fetch $999.16.](docs/images/sell-check-allow.png) |
+
+The same check from the API:
 
 ```bash
 curl https://svalin-api.noobshole.workers.dev/v1/demo/sell/JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN
@@ -270,6 +279,16 @@ How Solana is used:
 - Money is recognised by its mint address on Solana (wrapped SOL, USDC, USDT), never by name, and a
   symbol that reads as a well-known Solana token's, with a different mint, is flagged.
 
+New since 1 December 2026: the whole Solana sell check, built from 9 December on top of the NEAR
+checks, the Index and the vault that came before it.
+
+- **The free route.** `GET /v1/demo/sell/{mint}`, with its own 30 checks a day.
+- **The rules and the CoinGecko reader.** [`apps/api/src/sell`](apps/api/src/sell), with tests in
+  [`sell.test.ts`](apps/api/test/sell.test.ts).
+- **The agent tool.** `svalin_sell_check` in [`svalin-mcp`](packages/mcp).
+- **The website.** The verdict on the [Scan page](https://svalin.noobshole.workers.dev/scan) and
+  [how it works](https://svalin.noobshole.workers.dev/docs/sell-check).
+
 ## How NEAR is used
 
 - The vault is a NEAR contract, and the agent holds a function-call key that can only ask.
@@ -288,7 +307,7 @@ How Solana is used:
 - **Website:** Next.js, React, Tailwind CSS, lucide-react, clsx, tailwind-merge and uqr.
 - **Guard:** near-sdk 5.30.0, serde, sha2, wasi-http-client, p256 (tests only), and a pinned copy
   of NEAR Connect (MIT) on the vault page. The demo agent uses only Node's own modules.
-- **Services:** Helius, CoinGecko's onchain API (pool data for the Solana sell check), FastNEAR,
+- **Services:** Helius, CoinGecko's on-chain API (pool data for the Solana sell check), FastNEAR,
   Rhea Finance (formerly Ref Finance), Intear (the Index's prices while Rhea's API refuses its
   robot), NearBlocks (the Index's holder counts), the FastNEAR and x402.org facilitators, OutLayer,
   NEAR Chain Signatures, NEAR AI Cloud, Cloudflare Workers and GitHub Actions.

@@ -369,7 +369,10 @@ export default function WhitepaperPage() {
       <h2 id="limits">9. Limitations</h2>
       <ul>
         <li>Grades measure sellability, not quality, and are not investment advice.</li>
-        <li>Solana prices are used as the data provider quotes them. The pool check covers NEAR only for now.</li>
+        <li>
+          Solana wallet reports use prices as the data provider quotes them. For one Solana token, the{" "}
+          <Link href="/docs/sell-check">sell check</Link> counts the real money in its pools.
+        </li>
         <li>The payee check sees recent history only, and there is no NEAR scam list yet.</li>
         <li>
           Exit value and exit prices cover NEAR for now and count only NEAR pools, so a token that also trades elsewhere could fetch more. Exit value

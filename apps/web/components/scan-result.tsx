@@ -234,7 +234,7 @@ function CheckView({ check }: { check: RecipientCheck }) {
   const { ageDays, transactions, transactionsAtLeast } = check.signals;
   const facts = [
     { label: "Account", value: kindLabel[check.kind] },
-    { label: "Age", value: ageDays === null ? "Unknown" : ageDays < 1 ? "Under a day" : `${Math.floor(ageDays).toLocaleString("en-US")} days` },
+    { label: "Age", value: ageDays === null ? "Unknown" : ageDays < 1 ? "Under a day" : ageDays < 2 ? "1 day" : `${Math.floor(ageDays).toLocaleString("en-US")} days` },
     {
       label: "Transactions",
       value: transactions === null ? "Unknown" : `${transactionsAtLeast ? "At least " : ""}${transactions.toLocaleString("en-US")}`,

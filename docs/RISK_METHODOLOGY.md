@@ -366,7 +366,7 @@ function (`engine.ts`). Two readers gather its inputs, each answer carries the t
 slot they were read at, and the readings are reused for one minute.
 
 **Inputs.** The token's mint account, read from Solana (`getAccountInfo`, through Helius in
-production). The first 20 pools CoinGecko's onchain API lists for the token, the busiest first,
+production). The first 20 pools CoinGecko's on-chain API lists for the token, the busiest first,
 with each pool's 24-hour buys and sells and its listed liquidity. Both sides' token
 balances, read for the pools paired with money only (`include_composition`). CoinGecko's list now
 and then leaves a pool out for a while (on 9 December 2026 a fake USDT's biggest pool, for about 80

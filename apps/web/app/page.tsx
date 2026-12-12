@@ -31,6 +31,18 @@ const QUESTIONS: { question: string; answer: ReactNode }[] = [
     ),
   },
   {
+    question: "Can Svalin check a Solana token before I buy or sell it?",
+    answer: (
+      <>
+        Yes. Paste the token’s address. Svalin says what selling $1,000 of it would really fetch, counted from the SOL, USDC and USDT in its pools, and
+        whether its issuer can stop the sale. It’s free, 30 checks a day.{" "}
+        <Link className="link" href="/docs/sell-check">
+          How the sell check works
+        </Link>
+      </>
+    ),
+  },
+  {
     question: "What is the Svalin Index?",
     answer: (
       <>
@@ -78,7 +90,7 @@ const QUESTIONS: { question: string; answer: ReactNode }[] = [
     answer: (
       <>
         Scanning is free for 10 addresses a day, with no account. Svalin Pro is $9 a month or $90 a year, paid in USDC from your own wallet. It gives you 100
-        scans or API calls a day, what each finding means, exit prices at any sale size, and the look-alike check against wallets you paid.{" "}
+        scans or API calls a day, exit prices at any sale size, and the look-alike check against wallets you paid.{" "}
         <Link className="link" href="/pricing">
           See pricing
         </Link>
@@ -115,21 +127,24 @@ export default function HomePage() {
           <h1>
             <span className="hero__top">
               <span className="hero__side hero__left">
-                Two <br />
-                addresses
+                Svalin <br />
+                checks
               </span>{" "}
               <span className="hero__side hero__right">
-                look <br />
-                alike.
+                the <br />
+                address
               </span>
             </span>{" "}
-            <span className="hero__last">Their seals can’t.</span>
+            <span className="hero__last">
+              before your <br />
+              AI agent pays.
+            </span>
           </h1>
           <div className="hero__seal">
             <HeroSeal />
           </div>
           <div className="hero__foot">
-            <p>Svalin grades wallets, tokens and payments on NEAR and Solana. It only reads public data, so it can never move your money.</p>
+            <p>The answer is allow, caution or block, on NEAR and Solana. Svalin only reads public data, so it can never move your money.</p>
             <Link className="btn justify-self-start" href="/scan">
               Scan an address free
             </Link>
