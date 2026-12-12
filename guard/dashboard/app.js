@@ -83,7 +83,7 @@
     PAYEE_MISSING: "no such account",
     NEW_ACCOUNT: "an account created too recently",
     AGE_UNKNOWN: "an account with no keys to date it by",
-    CHECK_FAILED: "the TEE check gave no answer",
+    CHECK_FAILED: "the check in secure hardware gave no answer",
     TOO_MANY_CHECKS: "today's checks are used up",
     BUYING_OFF: "buying is switched off",
     GRADE_TOO_LOW: "liquidity grade below the owner's minimum",
@@ -435,10 +435,10 @@
 
   function checkNote(check) {
     const report = check?.data?.report;
-    if (!report) return "Checked in a TEE first: the check gave no answer.";
-    if (!report.exists) return "Checked in a TEE first: the account does not exist.";
+    if (!report) return "Checked in secure hardware first. The check gave no answer.";
+    if (!report.exists) return "Checked in secure hardware first. The account does not exist.";
     const age = Number.isFinite(report.age_ms) ? `, ${duration(report.age_ms)} old` : ", age unknown";
-    return `Checked in a TEE first: it exists, ${report.contract ? "is a contract" : "is not a contract"}${age}.`;
+    return `Checked in secure hardware first. The account exists, ${report.contract ? "is a contract" : "is not a contract"}${age}.`;
   }
 
   function purchaseNote(purchase) {
@@ -481,7 +481,7 @@
             // An approved Solana payment counts once, as approved, when the agent collects it.
             if (collected) {
               totals.approved += failed ? 0n : big(data.amount);
-              notes.push(`The owner approved it as #${collected.data.id}; the agent collected it now.`);
+              notes.push(`The owner approved it as #${collected.data.id}, and the agent has now collected it.`);
             } else {
               totals.requests += 1;
               if (!failed) totals.sent += big(data.amount);
@@ -489,9 +489,9 @@
             if (check) notes.push(checkNote(check));
             if (tx.memo) notes.push(`Memo: ${tx.memo}`);
             if (locked && data.purchase && locked.data.service === data.purchase.service) {
-              notes.push(["Locked the service's terms: ", account(locked.data.terms?.payee), `, ${money(locked.data.terms?.price)} a call.`]);
+              notes.push(["Locked the service to ", account(locked.data.terms?.payee), ` at ${money(locked.data.terms?.price)} a call.`]);
             }
-            if (signed) notes.push(["Signed by NEAR's signing network for the vault's Solana address; the seller's facilitator sends it. ", solanaLink(state.status, "See it on Solana")]);
+            if (signed) notes.push(["Signed by NEAR's signing network for the vault's Solana address. The seller's facilitator sends it. ", solanaLink(state.status, "See it on Solana")]);
             if (failed) notes.push(onSolana ? REASONS.SIGNING_FAILED[0].toUpperCase() + REASONS.SIGNING_FAILED.slice(1) + "." : "The token transfer failed, so nothing was paid.");
             add({
               what: [what, purchaseNote(data.purchase)],
@@ -505,12 +505,12 @@
             add({
               what: [what, sub(`Held payment #${data.id}`)],
               tone: "quiet",
-              verdict: "Approved: the agent collects it within the hour",
+              verdict: "Approved. The agent collects it within the hour",
               notes: [`A Solana payment expires a minute after it is signed, so the vault signs it when the agent asks again, until ${when(Number(data.until_ms))}.`],
             });
             break;
           case "solana_address":
-            add({ what: ["The vault's Solana address: ", mono(String(data.address))], tone: "quiet", verdict: "Derived by NEAR's signing network", notes: ["Nobody holds its key; the network signs for it only when this vault asks."] });
+            add({ what: ["The vault's Solana address: ", mono(String(data.address))], tone: "quiet", verdict: "Derived by NEAR's signing network", notes: ["Nobody holds its key. The network signs for it only when this vault asks."] });
             break;
           case "payment_held": {
             totals.requests += 1;
@@ -542,12 +542,12 @@
             break;
           }
           case "payment_checking":
-            if (!final) add({ what: [what, purchaseNote(data.purchase)], tone: "quiet", verdict: "Checking the payee in a TEE", notes });
+            if (!final) add({ what: [what, purchaseNote(data.purchase)], tone: "quiet", verdict: "Checking the payee in secure hardware", notes });
             break;
           case "payment_approved": {
             const payout = payoutFailed(data);
             if (!payout) totals.approved += big(data.amount);
-            if (locked) notes.push(`Locked the service's terms: ${locked.data.terms?.payee}, ${money(locked.data.terms?.price)} a call.`);
+            if (locked) notes.push(`Locked the service to ${locked.data.terms?.payee} at ${money(locked.data.terms?.price)} a call.`);
             add({ what: [what, sub(`Held payment #${data.id}`)], tone: payout ? "refused" : "paid", verdict: payout ? "Approved, but the transfer failed" : "Approved and paid", notes });
             break;
           }
@@ -561,7 +561,7 @@
             if (data.withdrawal) add({ what: [money(data.amount), " to ", account(data.payee)], tone: "quiet", verdict: "The owner's withdrawal, signed", notes: ["It goes out when a facilitator settles it."] });
             break;
           case "solana_withdrawal_failed":
-            add({ what: [money(data.amount), " to ", account(data.payee)], tone: "refused", verdict: "Withdrawal not signed", notes: ["Nothing went out; it can be collected again."] });
+            add({ what: [money(data.amount), " to ", account(data.payee)], tone: "refused", verdict: "Withdrawal not signed", notes: ["Nothing went out. It can be collected again."] });
             break;
           case "passkey_topped_up":
             add({ what: ["Top up the fingerprint's gas"], tone: "quiet", verdict: "Done at once", notes });
@@ -585,7 +585,7 @@
               totals.buys += 1;
             }
             const claim = sub(`Grade ${data.grade} from the ${data.day} edition, $${Number(data.backing_usd ?? 0).toLocaleString("en-US")} of held backing`);
-            if (!refused && settled) notes.push(`The market used ${money(settled.data.used)}; Svalin's fee was ${money(settled.data.fee)}.`);
+            if (!refused && settled) notes.push(`The market used ${money(settled.data.used)}, and Svalin's fee was ${money(settled.data.fee)}.`);
             add({
               what: [`Buy `, mono(String(data.token)), ` with ${money(data.amount)}`, claim],
               tone: refused ? "refused" : "paid",
@@ -945,7 +945,7 @@
                 )
               : null,
             String(payment.payee).startsWith(SOLANA)
-              ? el("p", { class: "tone-quiet" }, "On Solana: approving it lets the agent collect it once, within the hour after.")
+              ? el("p", { class: "tone-quiet" }, "This one pays on Solana. Approving it lets the agent collect it once, within the hour after.")
               : null,
             batching ? decide(id, payment, now < expires) : walletActions(id, payment, status, now < expires),
             fingerprintActions(id, payment, status, now < expires),
@@ -1378,7 +1378,7 @@
       if (!wallet.confirmFreeze) {
         return [
           el("div", { class: "actions" }, walletButton("Freeze the vault", () => ((wallet.confirmFreeze = true), renderWallet()), "danger")),
-          sub("If something looks wrong: it stops every payment at once, on NEAR and on Solana."),
+          sub("If something looks wrong, this stops every payment at once, on NEAR and on Solana."),
         ];
       }
       return [
@@ -1398,7 +1398,7 @@
         el("div", { class: "actions" }, walletButton("Unfreeze now", () => sign("execute", { id: unfreeze[0] }, `unfreeze the vault (change #${unfreeze[0]})`, { deposit: "0" }), "primary")),
       ];
     }
-    if (unfreeze) return [sub(`The vault is frozen. Unfreezing (change #${unfreeze[0]}) can run from ${when(Number(unfreeze[1].ready_at_ms))}; the owner or the guardian can still cancel it.`)];
+    if (unfreeze) return [sub(`The vault is frozen. Unfreezing (change #${unfreeze[0]}) can run from ${when(Number(unfreeze[1].ready_at_ms))}. The owner or the guardian can still cancel it.`)];
     if (who !== "owner") return [sub("The vault is frozen. Only the owner can propose unfreezing it.")];
     return [
       sub(`The vault is frozen. Unfreezing is a change that waits ${wait}.`),
@@ -1487,14 +1487,14 @@
   function payeeSection(wait) {
     const add = () => {
       const payee = formValue("payee");
-      if (!isAccount(payee) && !/^solana:[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(payee)) return say("Give a NEAR account, or solana: and a Solana address.");
+      if (!isAccount(payee) && !/^solana:[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(payee)) return say("Give a NEAR account, or a Solana address with solana: in front of it.");
       return proposeChange({ kind: "add_payee", payee }, `trust ${payee}`, ["payee"]);
     };
     return changeSection(
       "payee",
       "Trusted payees",
       sub(`A trusted payee gets the full limit from its first payment. Adding one waits ${wait}.`),
-      el("div", { class: "form-row" }, formField("payee", "NEAR account, or solana: and an address")),
+      el("div", { class: "form-row" }, formField("payee", "NEAR account, or a Solana address after solana:")),
       el("div", { class: "actions" }, walletButton("Add the payee", add, "primary")),
     );
   }
@@ -1502,7 +1502,7 @@
   function agentSection(status, wait) {
     const replace = () => {
       const key = formValue("agentKey");
-      if (!/^ed25519:[1-9A-HJ-NP-Za-km-z]{43,44}$/.test(key)) return say("Give the agent's public key: ed25519: and its letters and numbers.");
+      if (!/^ed25519:[1-9A-HJ-NP-Za-km-z]{43,44}$/.test(key)) return say("Give the agent's public key. It starts with ed25519: and has only letters and numbers after that.");
       return proposeChange({ kind: "set_agent", key }, "set a new agent key", ["agentKey"]);
     };
     const remove = status.agent
@@ -1563,8 +1563,8 @@
       el(
         "div",
         { class: "form-row" },
-        formField("delayHours", "Riskier changes wait, in hours", { start: startHours, mode: "decimal" }),
-        formField("delayDays", "A recovery waits, in days", { start: startDays, mode: "decimal" }),
+        formField("delayHours", "Hours a riskier change waits", { start: startHours, mode: "decimal" }),
+        formField("delayDays", "Days a recovery waits", { start: startDays, mode: "decimal" }),
       ),
       el("div", { class: "actions" }, walletButton("Change the waiting times", saveDelays)),
     );
@@ -1678,9 +1678,9 @@
       "Take money out on Solana",
       sub(`It waits ${wait}, and the guardian can cancel it during the wait. After the wait it is collected under the owner's controls, or by your agent.`),
       underWay
-        ? sub("One Solana withdrawal at a time: the one under way has to finish first.")
+        ? sub("Only one Solana withdrawal can run at a time. The one under way has to finish first.")
         : [
-            el("div", { class: "form-row" }, formField("withdrawSolanaTo", "Send it to, a Solana address"), formField("withdrawSolanaAmount", "USDC", { mode: "decimal" })),
+            el("div", { class: "form-row" }, formField("withdrawSolanaTo", "Solana address to send it to"), formField("withdrawSolanaAmount", "USDC", { mode: "decimal" })),
             el("div", { class: "actions" }, walletButton("Start the withdrawal", start, "primary")),
           ],
     );
@@ -1878,7 +1878,7 @@
     if (guardian && !ACCOUNT.test(guardian)) return { step: 3, error: "The guardian must be a NEAR account, or empty." };
     if (guardian === owner) return { step: 3, error: "The guardian must be someone other than you." };
     const agent = formValue("createAgent");
-    if (agent && !/^ed25519:[1-9A-HJ-NP-Za-km-z]{43,44}$/.test(agent)) return { step: 3, error: "The agent's key must be ed25519: and its letters and numbers, or empty." };
+    if (agent && !/^ed25519:[1-9A-HJ-NP-Za-km-z]{43,44}$/.test(agent)) return { step: 3, error: "The agent's key must start with ed25519: or stay empty." };
     return {
       vault,
       args: {
@@ -2192,7 +2192,7 @@
           `Your wallet already paid for ${create.record.vault}, but its setup did not finish.`,
           error,
           buttons(walletButton("Finish setting it up", again, "primary")),
-          el("p", { class: "note" }, "Or stop here: ", walletButton("Send my NEAR back", back)),
+          el("p", { class: "note" }, "Or stop here and get your NEAR back. ", walletButton("Send my NEAR back", back)),
         );
         return;
       }
@@ -2826,7 +2826,7 @@
         signature: toBase64(derToRaw(new Uint8Array(response.signature))),
       });
       const failure = result?.status?.Failure;
-      say(failure ? `The vault refused it: ${JSON.stringify(failure).slice(0, 200)}` : `Done: ${what}. The page shows it within 20 seconds.`);
+      say(failure ? `The vault refused it: ${JSON.stringify(failure).slice(0, 200)}` : "Done. The page shows it within 20 seconds.");
       refresh(state.run);
     } catch (error) {
       say(`Nothing was sent: ${error?.message ?? error}`);
@@ -2880,7 +2880,7 @@
       ].filter(Boolean);
     }
     if (who !== "owner") return [];
-    if (!canUseFingerprint()) return [sub("Optional: a fingerprint can be added from this page over https, on a browser with passkeys. The vault works without one.")];
+    if (!canUseFingerprint()) return [sub("Optional. You can add a fingerprint when this page is open over https, in a browser that supports passkeys. The vault works without one.")];
     return [
       el("div", { class: "actions" }, walletButton("Add my fingerprint on this device", setUpFingerprint)),
       sub(
@@ -2924,7 +2924,7 @@
     const waiting = status.solana_withdrawal;
     if (waiting && Date.now() - Number(waiting.at_ms) <= CLEARED_MAX_AGE_MS) {
       return [
-        sub(`${money(waiting.amount)} to ${waiting.to} has finished its wait. Your agent can collect and send it within the hour, or you can here; a signed payment lasts about a minute.`),
+        sub(`${money(waiting.amount)} to ${waiting.to} has finished its wait. Your agent can collect and send it within the hour, or you can do it here. A signed payment lasts about a minute.`),
         el("div", { class: "actions" }, walletButton("Collect the Solana withdrawal", () => collectWithdrawal(waiting), "primary")),
       ];
     }
@@ -2972,7 +2972,7 @@
     const permission = agentKey?.access_key?.permission?.FunctionCall;
     add(
       "The agent's public key",
-      status.agent ? keyWithCopy(status.agent) : "None: the agent was revoked.",
+      status.agent ? keyWithCopy(status.agent) : "None. The agent was revoked.",
       permission
         ? sub(
             `It can call only ${(permission.method_names ?? []).join(", ") || "any method"} on ${permission.receiver_id}`,
@@ -2983,33 +2983,33 @@
     add(
       "Keys on the vault",
       fullAccess.length
-        ? el("span", { class: "tone-refused" }, `${fullAccess.length} full-access key${fullAccess.length === 1 ? "" : "s"}: whoever holds one can redeploy or empty the vault.`)
+        ? el("span", { class: "tone-refused" }, `${fullAccess.length} full-access key${fullAccess.length === 1 ? "" : "s"}. Whoever holds one can redeploy or empty the vault.`)
         : state.genuine === false
           ? el("span", { class: "tone-refused" }, `${keys.length} key${keys.length === 1 ? "" : "s"}, none with full access. But its code is not a released Svalin Guard build, so that code could pay anyone.`)
           : `${keys.length} key${keys.length === 1 ? "" : "s"}, none with full access, so no key can redeploy or empty the vault.`,
     );
-    add("Owner", mono(status.owner), sub("Approves held payments, and makes changes: safer ones at once, riskier ones after a wait."));
+    add("Owner", mono(status.owner), sub("Approves held payments and changes the rules. Safer changes happen at once, and riskier ones wait."));
     add("Guardian", status.guardian ? mono(status.guardian) : "None", status.guardian ? sub("Can freeze, cancel a change, reject a payment, and approve a large one together with the owner.") : null);
     if (status.limits) {
       add(
         "Limits",
         `${money(status.limits.per_payment)} a payment to a payee it has paid before, ${money(status.limits.new_payee)} to a new one, ${money(status.limits.daily)} a day.`,
-        sub(`Paid today: ${money(status.spent_today)}. Known payees: ${status.known_payees ?? 0}.`),
+        sub(`It paid ${money(status.spent_today)} today. It has ${status.known_payees ?? 0} known payee${Number(status.known_payees ?? 0) === 1 ? "" : "s"}.`),
       );
     }
     if (status.delays) {
-      add("Waiting times", `A change that loosens the rules waits ${duration(status.delays.loosen_ms)}; a recovery by the guardian waits ${duration(status.delays.recovery_ms)}.`);
+      add("Waiting times", `A change that loosens the rules waits ${duration(status.delays.loosen_ms)}. A recovery by the guardian waits ${duration(status.delays.recovery_ms)}.`);
     }
     add(
       "New payees",
       status.checker
         ? [
-            "Checked in a TEE through ",
+            "Checked in secure hardware through ",
             mono(String(status.checker.outlayer)),
-            `; an account younger than ${duration(status.checker.min_age_ms)} is held.`,
+            `. An account younger than ${duration(status.checker.min_age_ms)} is held.`,
             sub("The program is pinned by its SHA-256: ", mono(String(status.checker.wasm_hash))),
           ]
-        : "Not checked: no check program is set.",
+        : "Not checked, because no check program is set.",
     );
     if ("solana" in status) {
       const settings = status.solana;
@@ -3022,7 +3022,7 @@
               status.solana_address ? mono(String(status.solana_address)) : "an address not loaded yet",
               ", which NEAR's signing network ",
               mono(String(settings.signer)),
-              " derives for this vault. Nobody holds its key: the network signs only the payments this vault writes, under the same rules and limits.",
+              " derives for this vault. Nobody holds its key. The network signs only the payments this vault writes, under the same rules and limits.",
               status.solana_address ? sub(solanaLink(status, "The address on Solana's explorer")) : null,
               Number(status.cleared) > 0 ? sub(`${status.cleared} approved payment${Number(status.cleared) === 1 ? "" : "s"} waiting for the agent to collect.`) : null,
               status.solana_withdrawal ? sub(`A withdrawal of ${money(status.solana_withdrawal.amount)} to ${status.solana_withdrawal.to} has finished its wait.`) : null,
@@ -3042,7 +3042,7 @@
               mono(String(buying.fee_account)),
               ".",
               Array.isArray(buying.pools) ? sub(`Only in the ${buying.pools.length} market ${buying.pools.length === 1 ? "pool" : "pools"} the owner approved, at the owner's worst price or better.`) : null,
-              registry ? sub(`The registry's latest usable edition: ${registry.day}, ${Number(registry.tokens).toLocaleString("en-US")} tokens.`) : null,
+              registry ? sub(`The registry's latest usable edition is from ${registry.day}, with ${Number(registry.tokens).toLocaleString("en-US")} tokens.`) : null,
             ]
           : "Off.",
       );
@@ -3052,7 +3052,7 @@
         "The owner's fingerprint",
         status.passkey
           ? [`Set up for ${status.passkey.rp_id}. It can stop money at any time, and approve a payment to someone already paid, within the limits. Everything else needs the owner's wallet.`]
-          : "None, and the vault works without one. The owner can add one on their phone; adding it waits like any change that loosens the rules.",
+          : "None, and the vault works without one. The owner can add one on their phone. Adding it waits, like any change that loosens the rules.",
       );
     }
     add(
@@ -3274,7 +3274,7 @@
               : `NEAR said: ${text.slice(0, 160)}`;
         $("summary").textContent = `${vault} could not be read as a Svalin Guard vault: ${why}. Check the name and the network.`;
       } else {
-        $("updated").textContent = `The last read failed (${error.message}); it tries again in ${REFRESH_MS / 1000} seconds.`;
+        $("updated").textContent = `The last read failed (${error.message}). It tries again in ${REFRESH_MS / 1000} seconds.`;
         $("updated").className = "";
       }
     }
