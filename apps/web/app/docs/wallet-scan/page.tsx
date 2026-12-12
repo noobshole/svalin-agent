@@ -108,7 +108,10 @@ export default function WalletScanPage() {
           can still carry high risk if one of them is 80% of it.
         </li>
         <li>Positions inside DeFi protocols are seen only if they are held as tokens with a price.</li>
-        <li>Solana prices are used as the data provider quotes them. The check of real pool money covers NEAR only for now.</li>
+        <li>
+          Solana wallet reports use prices as the data provider quotes them. For one Solana token, the{" "}
+          <Link href="/docs/sell-check">sell check</Link> counts the real money in its pools.
+        </li>
       </ul>
 
       <h2 id="try">Try it</h2>

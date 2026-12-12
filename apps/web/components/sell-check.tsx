@@ -148,11 +148,11 @@ function SellView({ sell, freeLeft }: { sell: SolanaSellCheck; freeLeft: number 
 
       <div className="grid gap-2 text-sm text-mutedForeground">
         <p>
-          Pool data from{" "}
+          Powered by{" "}
           <a className="link text-foreground" href="https://www.coingecko.com/en/api" rel="noreferrer" target="_blank">
-            CoinGecko
+            CoinGecko API
           </a>
-          , read {checkedAt(sell.data.poolsAt)}. The issuer’s powers were read from the token’s mint on Solana, at slot{" "}
+          . Pools read {checkedAt(sell.data.poolsAt)}. The issuer’s powers were read from the token’s mint on Solana, at slot{" "}
           {sell.data.solanaSlot.toLocaleString("en-US")}.
         </p>
         <p>

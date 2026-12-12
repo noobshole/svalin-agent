@@ -11,6 +11,7 @@ export const metadata: Metadata = {
 
 const PRODUCTS: { name: string; href?: string; body: string; status: "live" | "testnet" }[] = [
   { name: "Scan", href: "/scan", body: "Allow, caution or block for an address, and a grade for its money", status: "live" },
+  { name: "Solana sell check", href: "/docs/sell-check", body: "What selling a Solana token would really fetch", status: "live" },
   { name: "Svalin Index", href: "/ratings", body: "NEAR tokens graded by the real money behind their price", status: "live" },
   { name: "Svalin Guard", href: "/guard", body: "A vault that decides what an AI agent may spend", status: "testnet" },
   { name: "Svalin Registry", body: "Token grades on NEAR, where a contract can check them", status: "testnet" },
@@ -33,7 +34,7 @@ export default function AboutPage() {
       <p>In Norse myth, Svalinn is the shield that stands before the sun and keeps it from burning the earth. Svalin stands between an agent and a bad payment.</p>
 
       <h2 id="status">Where it stands</h2>
-      <p>Svalin is early. Two parts are live, and two run on NEAR’s test network.</p>
+      <p>Svalin is early. Three parts are live, and two run on NEAR’s test network.</p>
       <div className="table-wrap">
         <table>
           <thead>

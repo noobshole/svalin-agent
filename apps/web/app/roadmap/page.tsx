@@ -6,7 +6,7 @@ import { PaymentNetworks } from "@/components/payment-networks";
 
 export const metadata: Metadata = {
   title: "Roadmap — Svalin",
-  description: "What Svalin does today, and what comes next: on-chain grades, an agent guard, and the same ratings on Solana.",
+  description: "What Svalin does today, and what comes next, with target dates.",
 };
 
 const PHASES: { id: string; name: string; items: { title: string; body: string }[] }[] = [
@@ -14,18 +14,19 @@ const PHASES: { id: string; name: string; items: { title: string; body: string }
     id: "next",
     name: "By the end of 2026",
     items: [
-      { title: "Early warnings", body: "The Index flags tokens whose real money is leaving their pools, before the price moves." },
-      { title: "Who can move this money", body: "Reports show which keys could move a wallet’s funds, and warn when a new one appears." },
-      { title: "Stress test", body: "What a wallet would still sell for if prices fell and pools thinned." },
-      { title: "Real USDC", body: "Payments and passes move to real USDC on Solana first, then on NEAR, and svalin-mcp goes on npm." },
-      { title: "Registry on mainnet", body: "Token grades sealed on NEAR, so any contract can check them." },
-      { title: "Guard on mainnet", body: "Vaults that hold real money, on NEAR and Solana." },
+      { title: "svalin-mcp on npm", body: "One line adds the MCP server to Claude, Cursor or any MCP client, with nothing to build first." },
     ],
   },
   {
     id: "2027",
     name: "Early 2027",
     items: [
+      { title: "Real USDC", body: "Payments and passes move to real USDC on Solana first, then on NEAR." },
+      { title: "Registry on mainnet", body: "Token grades sealed on NEAR, so any contract can check them." },
+      { title: "Guard on mainnet", body: "Vaults that hold real money, on NEAR and Solana." },
+      { title: "Early warnings", body: "The Index flags tokens whose real money is leaving their pools, before the price moves." },
+      { title: "Who can move this money", body: "Reports show which keys could move a wallet’s funds, and warn when a new one appears." },
+      { title: "Stress test", body: "What a wallet would still sell for if prices fell and pools thinned." },
       { title: "Solana Index", body: "Solana tokens graded the same way, in editions anyone can recompute." },
       { title: "Pro by card", body: "Svalin Pro paid by card as well as in USDC." },
       { title: "Grades in Solana smart wallets", body: "A minimum grade as a rule inside wallets people already use." },
@@ -51,6 +52,9 @@ export default function RoadmapPage() {
       <ul>
         <li>
           The <Link href="/scan">scan</Link>, and the <Link href="/ratings">Svalin Index</Link> with exit prices
+        </li>
+        <li>
+          The <Link href="/docs/sell-check">Solana sell check</Link>, which says what selling a token would really fetch
         </li>
         <li>
           The <Link href="/docs/routes">API</Link> paid per call, and the <Link href="/docs/mcp">MCP server</Link> with its payment guard
