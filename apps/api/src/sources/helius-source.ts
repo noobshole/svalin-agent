@@ -261,6 +261,10 @@ export class HeliusPortfolioSource implements PortfolioSource {
 
     const body = (await response.json()) as HeliusAssetsResponse;
     if (body.error) {
+      // A plain Solana node knows nothing of Helius's balances and prices: no such method, or no such option.
+      if (body.error.code === -32601 || (body.error.code === -32602 && /unknown field/i.test(body.error.message ?? ""))) {
+        throw new ApiError(501, "chain_not_supported", "Solana wallet reports need a Helius key on this copy of Svalin. Payee checks and sell checks work without one.");
+      }
       // Helius returns -32602 for malformed owners; surface it as a client error.
       if (body.error.code === -32602) {
         throw new ApiError(400, "invalid_address", "Helius rejected this address.");

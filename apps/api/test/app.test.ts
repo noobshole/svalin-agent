@@ -274,6 +274,8 @@ describe("free surface", () => {
 describe("startup guards", () => {
   it("refuses to run production on mock data", () => {
     expect(() => loadConfig({ NODE_ENV: "production", PORTFOLIO_SOURCE: "mock" })).toThrow(/mock/);
+    expect(() => loadConfig({ NODE_ENV: "production" })).toThrow(/HELIUS_API_KEY/);
+    expect(() => loadConfig({ NODE_ENV: "production", PORTFOLIO_SOURCE: "live" })).toThrow(/HELIUS_API_KEY/);
   });
 
   it("validates payTo addresses", () => {
