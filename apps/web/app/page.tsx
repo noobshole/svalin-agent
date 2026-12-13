@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { Curl } from "@/components/curl";
 import { Seal } from "@/components/seal";
 import { HeroSeal, IndexCount, IndexDots, SealStage } from "@/components/seal-stage";
+import { FAKE_USDT } from "@/lib/seal";
 
 const QUESTIONS: { question: string; answer: ReactNode }[] = [
   {
@@ -162,20 +163,23 @@ export default function HomePage() {
         <section className="beat beat--blue">
           <div className="page">
             <div className="beat__seal">
-              <Seal address="root.near" tone="pale">
-                <span className="text-[20cqw] font-light leading-none text-pale">C</span>
+              <Seal address={FAKE_USDT} tone="pale">
+                <span className="grid gap-1 text-pale">
+                  <span className="text-[9cqw] leading-none">Block</span>
+                  <span className="text-[3.6cqw] leading-none">a fake USDT</span>
+                </span>
               </Seal>
             </div>
             <div className="beat__text" data-beat="">
               <h2 className="title">
-                <span className="dim">root.near looks like $189 million.</span> <span className="max-lg:block">It holds about $93,000.</span>
+                <span className="dim">A fake USDT listed $12.45 billion.</span> <span className="max-lg:block">It held $6.30.</span>
               </h2>
               <p>
-                Someone sent it a nameless token quoted at $48,447 each, with nothing behind that price. Svalin counts real money only, and graded the
-                wallet C on 8 Nov 2026.
+                On 9 December 2026 a Solana token spelled USDT with letters from three other alphabets, and nearly all its listed liquidity was its own coins. Svalin
+                counts only the money a seller could take out, and blocks it.
               </p>
-              <Link className="link justify-self-start" href="/scan?address=root.near">
-                Scan root.near
+              <Link className="link justify-self-start" href={`/scan?address=${FAKE_USDT}`}>
+                Scan the fake USDT
               </Link>
             </div>
           </div>

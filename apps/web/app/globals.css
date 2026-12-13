@@ -679,11 +679,8 @@ summary::-webkit-details-marker {
   font-style: normal;
   font-size: clamp(11px, 1vw, 1.25rem);
 }
-.seal-stage__letter {
+.seal-stage__verdict--pale {
   color: hsl(var(--pale));
-  font-weight: 300;
-  font-size: calc(var(--R) * 0.42);
-  line-height: 1;
 }
 .hero {
   position: relative;

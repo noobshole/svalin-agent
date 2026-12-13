@@ -6,7 +6,7 @@ import { createContext, useContext, useEffect, useRef, useState, type FormEvent,
 import { normaliseAddress, scanHref } from "@/components/scan-form";
 import { IndexDisc, Seal } from "@/components/seal";
 import { API_BASE_URL } from "@/lib/api";
-import { INDEX_COUNTS_FALLBACK, indexCounts, offscreen, paintDots, paintSeal, type IndexCounts } from "@/lib/seal";
+import { FAKE_USDT, INDEX_COUNTS_FALLBACK, indexCounts, offscreen, paintDots, paintSeal, type IndexCounts } from "@/lib/seal";
 import { currentTheme, onThemeChange } from "@/lib/theme";
 
 const CountsContext = createContext<IndexCounts>(INDEX_COUNTS_FALLBACK);
@@ -75,7 +75,7 @@ export function SealStage({ children }: { children: ReactNode }) {
   const input = useRef<HTMLInputElement>(null);
   const paneInput = useRef<HTMLFormElement>(null);
   const paneBlock = useRef<HTMLDivElement>(null);
-  const paneGrade = useRef<HTMLDivElement>(null);
+  const paneFake = useRef<HTMLDivElement>(null);
   const engine = useRef<Engine | null>(null);
   const [counts, setCounts] = useState(INDEX_COUNTS_FALLBACK);
 
@@ -86,7 +86,7 @@ export function SealStage({ children }: { children: ReactNode }) {
     const mid = middle.current;
     if (!stage || !canvas || !context || !mid) return;
     const g: CanvasRenderingContext2D = context;
-    const panes = [paneInput.current, paneBlock.current, paneGrade.current];
+    const panes = [paneInput.current, paneBlock.current, paneFake.current];
     const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const controller = new AbortController();
 
@@ -110,7 +110,7 @@ export function SealStage({ children }: { children: ReactNode }) {
     const seal = (address: string, tone: "blue" | "red" | "pale") => offscreen(R, pixelRatio, (c) => paintSeal(c, R, address, tone, currentTheme()));
     const dotImage = () => offscreen(R, pixelRatio, (c) => paintDots(c, R, dots.total, dots.passing, "band"));
     const paintImages = () => {
-      images = [seal(typed, "blue"), seal("intent5.near", "red"), seal("root.near", "pale"), dotImage()];
+      images = [seal(typed, "blue"), seal("intent5.near", "red"), seal(FAKE_USDT, "pale"), dotImage()];
     };
 
     function place(image: HTMLCanvasElement, x: number, y: number, rotation: number, alpha: number) {
@@ -375,8 +375,9 @@ export function SealStage({ children }: { children: ReactNode }) {
           <b>Block</b>
           <i>intent5.near</i>
         </div>
-        <div className="seal-stage__letter" hidden ref={paneGrade}>
-          C
+        <div className="seal-stage__verdict seal-stage__verdict--pale" hidden ref={paneFake}>
+          <b>Block</b>
+          <i>a fake USDT</i>
         </div>
       </div>
       <CountsContext.Provider value={counts}>{children}</CountsContext.Provider>
