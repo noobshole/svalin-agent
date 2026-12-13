@@ -94,8 +94,9 @@ export type SolanaPoolProgram = {
 
 /**
  * Programs that own Solana trading pools: a payment to an account of theirs is a payment into a pool, and
- * their pools' vaults show what is really in them. Both were read from the pools CoinGecko listed on
- * 13 December 2026: the owners of their accounts, and where those accounts name a token account.
+ * their pools' vaults show what is really in them. Both were read from the pools of all 40 exchanges
+ * CoinGecko listed on 13 December 2026: the owners of their accounts, and where those accounts name a
+ * token account. Exchanges that do neither, or had no trades, are left out.
  */
 export const SOLANA_POOL_PROGRAMS: Readonly<Record<string, SolanaPoolProgram>> = {
   pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA: { name: "PumpSwap", vaults: [139, 171] },
@@ -112,6 +113,12 @@ export const SOLANA_POOL_PROGRAMS: Readonly<Record<string, SolanaPoolProgram>> =
   MNFSTqtC93rEfYHB6hF82sKdZpUDFWkViLByLd1k1Ms: { name: "Manifest", vaults: [80, 112] },
   REALQqNEomY6cQGZJUGwywTBD2UmDT32rZcNnfxQ5N2: { name: "Byreal", vaults: [137, 169] },
   ZERor4xhbUycZ6gb9ntrhqscUcZmAbQDjEAtCf4hbZY: { name: "ZeroFi", vaults: [136, 200] },
+  LanMV9sAd7wArD4vJFi2qDdfnVhFxYSUg6eADduJ3uj: { name: "Raydium LaunchLab", vaults: [269, 301] },
+  FUTARELBfJfQ8RDGhg1wdhddq1odMAJUePHFuBYfUxKq: { name: "MetaDAO", vaults: [221, 253] },
+  FLUXubRmkEi2q6K3Y9kBPg9248ggaZVsoSFhtJHSrm1X: { name: "FluxBeam", vaults: [35, 67] },
+  DSwpgjMvXhtGn6BsbqmacdBZyfLj6jSWf3HJpdJtmg6N: { name: "DexLab", vaults: [35, 67] },
+  SSwapUtytfBdBn1b9NUGG6foMVPtcWgpRU32HToDUZr: { name: "Saros", vaults: [35, 67] },
+  fUSioN9YKKSa3CUC2YUc4tPkHJ5Y6XW1yz8y6F7qWz9: { name: "DefiTuna", vaults: [75, 107] },
   "9H6tua7jkLhdm3w8BvgpTn5LZNU7g4ZynDmCiNN3q6Rp": { name: "HumidiFi", vaults: null },
 };
 export const WSOL_MINT = "So11111111111111111111111111111111111111112";

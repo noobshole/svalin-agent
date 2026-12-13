@@ -384,6 +384,18 @@ describe("Cloudflare Workers mode", () => {
     expect(calls.supported).toBe(1);
   });
 
+  it("lets the payment setup finish when its caller leaves, and runs it once for callers at the same time", async () => {
+    const { facilitator, calls } = countingFacilitator();
+    const app = createApp(config, { facilitator, ...workersDeps });
+    const kept: Promise<unknown>[] = [];
+    const context = { waitUntil: (work: Promise<unknown>) => kept.push(work), passThroughOnException: () => undefined } as never;
+    const ask = () => app.request(`/v1/risk/${SOLANA_WALLET}`, {}, {}, context);
+    const answers = await Promise.all([ask(), ask(), ask()]);
+    expect(answers.map((answer) => answer.status)).toEqual([402, 402, 402]);
+    expect(calls.supported).toBe(1);
+    expect(kept.length).toBeGreaterThan(0);
+  });
+
   it("answers 503 when no facilitator responds, and retries on the next paid request", async () => {
     const { facilitator, calls } = countingFacilitator(true);
     const app = createApp(config, { facilitator, ...workersDeps });

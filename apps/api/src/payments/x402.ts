@@ -5,7 +5,7 @@ import { bazaarResourceServerExtension, declareDiscoveryExtension } from "@x402/
 import { paymentMiddleware, x402ResourceServer } from "@x402/hono";
 import { ExactNearScheme } from "@x402/near/exact/server";
 import { ExactSvmScheme } from "@x402/svm/exact/server";
-import type { MiddlewareHandler } from "hono";
+import type { Context, MiddlewareHandler } from "hono";
 
 import { ADDRESS_PATTERN, KEY_PLAN_IDS, keyRouteDescription, paidRoutes, paymentNetworks, type PaidRouteKey } from "../catalog.js";
 import type { AppConfig } from "../env.js";
@@ -193,8 +193,9 @@ export function createPaymentLayer(config: AppConfig, options: PaymentLayerOptio
     return paymentMiddleware(allRoutes, server);
   }
 
-  // Fetch supported kinds inside the paid request that first needs them, so the request that
-  // started the I/O is the one awaiting it. A failure is retried on the next paid request.
+  // Fetch supported kinds inside the paid request that first needs them. A failure is retried on the
+  // next paid request. Requests arriving meanwhile wait for the same fetch, because a second one would
+  // empty what the first has loaded.
   const middleware = paymentMiddleware(allRoutes, server, undefined, undefined, false);
   const paidPrefixes = Object.values(paidRoutes).map((route) => route.path.replace("{address}", ""));
   const keyPaths = new Set(KEY_PLAN_IDS.map((plan) => `/v1/keys/${plan}`));
@@ -203,13 +204,30 @@ export function createPaymentLayer(config: AppConfig, options: PaymentLayerOptio
     const isKeyPurchase = c.req.method === "POST" && keyPaths.has(c.req.path);
     if (!isKeyPurchase && !paidPrefixes.some((prefix) => c.req.path.startsWith(prefix))) return next();
     try {
-      await (ready ??= server.initialize().catch((error: unknown) => {
-        ready = undefined;
-        throw error;
-      }));
+      if (!ready) {
+        ready = server.initialize().catch((error: unknown) => {
+          ready = undefined;
+          throw error;
+        });
+        finishEvenIfCallerLeaves(c, ready);
+      }
+      await ready;
     } catch {
       throw new ApiError(503, "facilitator_unavailable", "Payments are temporarily unavailable. Retry shortly.");
     }
     return middleware(c, next);
   };
+}
+
+/**
+ * Cloudflare Workers cancels a request's work when its caller leaves, which would leave everyone else
+ * waiting on it for good. Node has no execution context and needs none.
+ */
+function finishEvenIfCallerLeaves(c: Context, work: Promise<unknown>) {
+  const settled = work.catch(() => undefined);
+  try {
+    c.executionCtx.waitUntil(settled);
+  } catch {
+    // Not on Workers.
+  }
 }
