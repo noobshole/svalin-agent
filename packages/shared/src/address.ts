@@ -10,6 +10,13 @@ const SOLANA_ADDRESS = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 // ("0x" + 40 hex) accounts.
 const NEAR_ACCOUNT_ID = /^(([a-z\d]+[-_])*[a-z\d]+\.)*([a-z\d]+[-_])*[a-z\d]+$/;
 
+/** Solana's incinerator: nobody holds its key, and what is sent there is destroyed. */
+export const SOLANA_BURN_ADDRESS = "1nc1nerator11111111111111111111111111111111";
+/** Solana's System program, which owns every wallet. */
+export const SOLANA_SYSTEM_PROGRAM = "11111111111111111111111111111111";
+/** Well-known Solana addresses without a capital letter, which would otherwise read as NEAR accounts. */
+const SOLANA_WITHOUT_CAPITALS: ReadonlySet<string> = new Set([SOLANA_BURN_ADDRESS, SOLANA_SYSTEM_PROGRAM]);
+
 export function isSolanaAddress(value: string): boolean {
   return SOLANA_ADDRESS.test(value);
 }
@@ -21,10 +28,11 @@ export function isNearAccountId(value: string): boolean {
 /**
  * Returns the chain family an address belongs to, or null when it is neither.
  * A string that is valid on both is resolved by case: NEAR account IDs are always
- * lowercase, while Solana addresses (random base58) practically always contain capitals.
+ * lowercase, while Solana addresses (random base58) practically always contain capitals, bar two
+ * well-known ones that are named.
  */
 export function detectAddressFamily(value: string): ChainFamily | null {
-  if (isSolanaAddress(value) && /[A-Z]/.test(value)) return "solana";
+  if (SOLANA_WITHOUT_CAPITALS.has(value) || (isSolanaAddress(value) && /[A-Z]/.test(value))) return "solana";
   if (isNearAccountId(value)) return "near";
   if (isSolanaAddress(value)) return "solana";
   return null;

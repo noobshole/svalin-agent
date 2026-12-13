@@ -57,6 +57,8 @@ describe("NEAR address detection", () => {
   it("tells Solana addresses and NEAR account IDs apart", () => {
     expect(detectAddressFamily(SOLANA_WALLET)).toBe("solana");
     expect(detectAddressFamily("alice.near")).toBe("near");
+    // No capital letters, so by case alone these would read as NEAR accounts.
+    expect(["1nc1nerator11111111111111111111111111111111", "1".repeat(32)].map(detectAddressFamily)).toEqual(["solana", "solana"]);
     expect(detectAddressFamily("sub.alice.near")).toBe("near");
     expect(detectAddressFamily("svalin-pay.testnet")).toBe("near");
     expect(detectAddressFamily(USDC)).toBe("near");

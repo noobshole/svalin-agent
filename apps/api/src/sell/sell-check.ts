@@ -1,6 +1,6 @@
 /**
- * The Solana sell check: reads a token's mint from Solana, its pools and their real balances from
- * CoinGecko, and hands them to the pure rules in engine.ts.
+ * The Solana sell check: reads a token's mint from Solana, its pools from CoinGecko, what those
+ * pools' own vaults hold from Solana again, and hands them to the pure rules in engine.ts.
  */
 import { SOLANA_SELL_MONEY } from "@svalin-agent/shared";
 
@@ -9,6 +9,7 @@ import { TtlCache } from "../lib/ttl-cache.js";
 import type { PoolReader } from "./coingecko.js";
 import { assessPool, DEFAULT_SALE_USD, EXIT_COSTLY_SHARE, feeProceeds, otherSide, type PoolSnapshot, type SellInputs, type ThroughToken } from "./engine.js";
 import { mintFacts, type ParsedMintAccount } from "./mint.js";
+import type { PoolHoldings, VaultReader } from "./vaults.js";
 
 export interface MintReader {
   /** The mint account as `getAccountInfo` (jsonParsed) returns it, and the slot it was read at. */
@@ -78,7 +79,7 @@ export class SolanaSellChecker {
 
   constructor(
     private readonly pools: PoolReader,
-    private readonly mints: MintReader,
+    private readonly chain: MintReader & VaultReader,
     private readonly now: () => number = Date.now,
     private readonly memory = new PoolMemory(),
   ) {
@@ -88,7 +89,7 @@ export class SolanaSellChecker {
   /** Everything the rules need, read once; engine.ts's assessSale turns it into an answer for any sale size. */
   async read(mint: string): Promise<SellInputs> {
     // The mint first: a wallet or a program address never costs a CoinGecko call.
-    const read = await this.mints.readMint(mint);
+    const read = await this.chain.readMint(mint);
     const facts = mintFacts(read.account, read.slot);
 
     const now = this.now();
@@ -121,7 +122,7 @@ export class SolanaSellChecker {
     const known = this.passed.get(mint);
     if (known !== undefined) return known;
     try {
-      const read = await this.mints.readMint(mint);
+      const read = await this.chain.readMint(mint);
       const facts = mintFacts(read.account, read.slot);
       const { symbol, pools } = await this.poolsOf(mint, this.now());
       const token = { mint, symbol, pools, mintFacts: facts };
@@ -153,18 +154,21 @@ export class SolanaSellChecker {
       return other !== mint && (MONEY.has(other) || alsoRead(pool));
     });
     const toRead = [...couldCount.map((pool) => pool.address), ...remembered];
-    const byAddress = toRead.length > 0 ? await this.pools.readPools(toRead, mint) : new Map<string, PoolSnapshot>();
+    const [byAddress, held] =
+      toRead.length > 0
+        ? await Promise.all([this.pools.readPools(toRead, mint), this.chain.readVaults(toRead)])
+        : [new Map<string, PoolSnapshot>(), new Map<string, PoolHoldings | null>()];
     this.memory.note(mint, [...listedNow], now);
 
     const pools: PoolSnapshot[] = [
       ...listed.pools.map((pool) => {
         const fresh = byAddress.get(pool.address);
-        return fresh ? { ...pool, baseBalance: fresh.baseBalance, quoteBalance: fresh.quoteBalance } : pool;
+        return fresh ? { ...pool, baseBalance: fresh.baseBalance, quoteBalance: fresh.quoteBalance, held: held.get(pool.address) } : pool;
       }),
       // A remembered pool counts only if CoinGecko still knows it and it still holds this token.
       ...remembered.flatMap((address) => {
         const pool = byAddress.get(address);
-        return pool && (pool.baseMint === mint || pool.quoteMint === mint) ? [{ ...pool, remembered: true }] : [];
+        return pool && (pool.baseMint === mint || pool.quoteMint === mint) ? [{ ...pool, held: held.get(address), remembered: true }] : [];
       }),
     ];
     return { symbol: listed.symbol, name: listed.name, pools };
