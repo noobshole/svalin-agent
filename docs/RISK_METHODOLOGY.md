@@ -476,7 +476,7 @@ in a day, and which a real route sold for less than a cent on 3 December (block)
   puts the loss too high for large sales of deep tokens. The pools' own trading fees are not taken
   off, which puts it a little too low for the rest. On 13 December 2026 it was compared with live
   swap routes on the 44 tokens in CoinGecko's trending Solana pools: of the 36 with money counted,
-  every $1,000 sale came within 5% of the route, and 27 within 2%. The other 8 had only pools under
+  every $1,000 sale came within 5% of the route, and 32 within 2%. The other 8 had only pools under
   a day old. It follows one other token and no more, so a token sold through two counts nothing. A
   pool's trades in the last 24 hours show that someone could trade in it, not
   that every seller can. It does not know who holds the rest of the supply, or whether a large
@@ -511,4 +511,5 @@ in a day, and which a real route sold for less than a cent on 3 December (block)
   counts the USDC payments a barely used Solana wallet received, and 2026-12.2 blocks Solana trading
   pools and the burn address, and cautions on addresses a program controls. The Solana sell check is versioned
   apart too: 2026-12.2 keeps reading a pool CoinGecko listed for the token in the last hour, and 2026-12.3
-  counts pools paired with another token that sells for money.
+  counts pools paired with another token that sells for money, and holds each pool against its own
+  vaults on Solana.
