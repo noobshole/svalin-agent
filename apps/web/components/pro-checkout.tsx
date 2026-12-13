@@ -156,7 +156,7 @@ export function ProCheckout() {
 
           {testMode ? (
             <p className="text-sm text-riskMedium">
-              Test mode: this checkout takes free test USDC on {chain === "solana" ? "Solana devnet" : "NEAR testnet"}. Real USDC opens soon, and a test pass stops working then.
+              This checkout is in test mode and takes free test USDC on {chain === "solana" ? "Solana devnet" : "NEAR testnet"}. A test pass stops working when real USDC opens.
             </p>
           ) : null}
 
