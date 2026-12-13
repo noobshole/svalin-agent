@@ -10,6 +10,9 @@ const optionalString = z
   .optional()
   .transform((value) => (value && value.trim().length > 0 ? value.trim() : undefined));
 
+/** Solana's free public node. It answers the payee and sell checks, but lists no prices, so it can't make a wallet report. */
+const PUBLIC_SOLANA_RPC = "https://api.mainnet-beta.solana.com";
+
 const envSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   PORT: z.coerce.number().int().positive().default(4000),
@@ -109,7 +112,8 @@ const envSchema = z.object({
 export type AppConfig = ReturnType<typeof loadConfig>;
 
 export function loadConfig(source: Record<string, string | undefined> = process.env) {
-  const env = envSchema.parse(source);
+  // A line left blank in .env (`X402_ENV_SOLANA=`) means "not set", so it gets the default.
+  const env = envSchema.parse(Object.fromEntries(Object.entries(source).filter(([, value]) => typeof value !== "string" || value.trim() !== "")));
   const isProduction = env.NODE_ENV === "production";
 
   if (env.PAY_TO_SOLANA && !isSolanaAddress(env.PAY_TO_SOLANA)) {
@@ -119,9 +123,17 @@ export function loadConfig(source: Record<string, string | undefined> = process.
     throw new Error("PAY_TO_NEAR is not a valid NEAR account ID.");
   }
 
-  const portfolioSource = env.PORTFOLIO_SOURCE ?? (env.HELIUS_API_KEY || env.HELIUS_RPC_URL ? "live" : "mock");
+  // Without a key, a developer's copy reads Solana through the public node. Production needs its own.
+  const heliusRpcUrl =
+    env.HELIUS_RPC_URL ??
+    (env.HELIUS_API_KEY
+      ? `https://mainnet.helius-rpc.com/?api-key=${encodeURIComponent(env.HELIUS_API_KEY)}`
+      : isProduction
+        ? undefined
+        : PUBLIC_SOLANA_RPC);
+  const portfolioSource = env.PORTFOLIO_SOURCE ?? (heliusRpcUrl ? "live" : "mock");
 
-  if (portfolioSource === "live" && !env.HELIUS_API_KEY && !env.HELIUS_RPC_URL) {
+  if (portfolioSource === "live" && !heliusRpcUrl) {
     throw new Error("PORTFOLIO_SOURCE=live needs HELIUS_API_KEY (or HELIUS_RPC_URL) for Solana data.");
   }
   if (isProduction && portfolioSource === "mock") {
@@ -139,9 +151,6 @@ export function loadConfig(source: Record<string, string | undefined> = process.
     solana: env.X402_ENV_SOLANA ?? defaultPaymentEnvironment,
     near: env.X402_ENV_NEAR ?? defaultPaymentEnvironment,
   };
-  const heliusRpcUrl =
-    env.HELIUS_RPC_URL ??
-    (env.HELIUS_API_KEY ? `https://mainnet.helius-rpc.com/?api-key=${encodeURIComponent(env.HELIUS_API_KEY)}` : undefined);
   const fastnearTxApiUrl = env.FASTNEAR_TX_API_URL.replace(/\/+$/, "");
 
   return {
@@ -215,7 +224,7 @@ export function loadConfig(source: Record<string, string | undefined> = process.
       solanaRpcUrl:
         env.PRO_SOLANA_RPC_URL ??
         (networks.solana === "mainnet"
-          ? (heliusRpcUrl ?? "https://api.mainnet-beta.solana.com")
+          ? (heliusRpcUrl ?? PUBLIC_SOLANA_RPC)
           : env.HELIUS_API_KEY
             ? `https://devnet.helius-rpc.com/?api-key=${encodeURIComponent(env.HELIUS_API_KEY)}`
             : "https://api.devnet.solana.com"),
@@ -225,7 +234,7 @@ export function loadConfig(source: Record<string, string | undefined> = process.
     sell: {
       coingeckoApiKey: env.COINGECKO_API_KEY,
       // Mints are read from the same Solana RPC as wallets; Solana's public RPC when none is set.
-      solanaRpcUrl: heliusRpcUrl ?? "https://api.mainnet-beta.solana.com",
+      solanaRpcUrl: heliusRpcUrl ?? PUBLIC_SOLANA_RPC,
       perDay: env.SELL_REQUESTS_PER_DAY,
       perDayGlobal: env.SELL_REQUESTS_PER_DAY_GLOBAL,
     },

@@ -69,6 +69,14 @@ describe("Helius mapping", () => {
     await expect(failing.getOverview(SOLANA_WALLET)).rejects.toBeInstanceOf(ApiError);
   });
 
+  it("says a wallet report needs a Helius key when a plain Solana node answers", async () => {
+    const plain = new HeliusPortfolioSource("https://rpc.example", (async (_url, init) => {
+      const { method } = JSON.parse(String(init?.body));
+      return Response.json(method === "getAccountInfo" ? { result: { value: null } } : { error: { code: -32602, message: "unknown field `showNativeBalance`" } });
+    }) as typeof fetch);
+    await expect(plain.getOverview(SOLANA_WALLET)).rejects.toMatchObject({ status: 501, code: "chain_not_supported" });
+  });
+
   it("tells wallets from token mints, token accounts and programs", () => {
     expect(classifySolanaAccount(null)).toBe("wallet");
     expect(classifySolanaAccount({ owner: SYSTEM, executable: false, space: 0 })).toBe("wallet");

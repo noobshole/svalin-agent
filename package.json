@@ -4,7 +4,7 @@
   "version": "1.0.0",
   "packageManager": "pnpm@10.34.7",
   "scripts": {
-    "dev": "turbo run dev --parallel",
+    "dev": "turbo run dev --filter=!svalin-mcp",
     "build": "turbo run build",
     "lint": "turbo run lint",
     "typecheck": "turbo run typecheck",

@@ -118,7 +118,7 @@ Each step needs no account and no key.
 6. **The tests pass.**
 
    ```bash
-   pnpm install && pnpm build && pnpm test    # 321 API, 38 MCP and 5 website tests
+   pnpm install && pnpm build && pnpm test    # 324 API, 38 MCP and 5 website tests
    cd guard && cargo test                     # 201 tests: the vault, the registry, the check program
    ```
 
@@ -196,14 +196,15 @@ Needs Node.js 22.23.4+, 24.22.1+ or 26.12.1+, and pnpm 10.
 
 ```bash
 pnpm install
-cp .env.example .env      # works as it is: sample data, payments off
+cp .env.example .env      # works as it is: live data, payments off
 pnpm build
 pnpm dev                  # API on :4000, website on :3000
 ```
 
-Open http://localhost:3000 and scan a wallet. NEAR data needs no key; Solana data needs a free
-[Helius](https://dashboard.helius.dev) key in `.env`. Without it the API serves clearly labelled
-sample data, and it refuses to start in production that way.
+Open http://localhost:3000/scan and paste a Solana token, such as JUP
+(`JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN`), or a NEAR account. Neither needs a key: without
+`COINGECKO_API_KEY` the sell check reads CoinGecko's public GeckoTerminal API. Solana wallet reports
+need a free [Helius](https://dashboard.helius.dev) key in `.env`.
 
 ## Project structure
 
