@@ -118,7 +118,7 @@ Each step needs no account and no key.
 6. **The tests pass.**
 
    ```bash
-   pnpm install && pnpm build && pnpm test    # 346 API, 38 MCP and 5 website tests
+   pnpm install && pnpm build && pnpm test    # 349 API, 38 MCP and 5 website tests
    cd guard && cargo test                     # 201 tests: the vault, the registry, the check program
    ```
 

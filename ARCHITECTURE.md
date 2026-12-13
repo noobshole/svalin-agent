@@ -46,7 +46,7 @@ pnpm workspace + Turborepo. One API, one web app, one MCP server, two shared pac
    `PAY_TO_NEAR` is set (FastNEAR reference facilitator, API key in `X-API-Key`), then the default
    Solana facilitator (PayAI on mainnet, x402.org on testnet). A facilitator that fails at startup
    is skipped, so bad keys for one never take the others down.
-5. **Handlers**: `getOverview` (TTL cache + in-flight de-duplication) → `buildRiskReport` →
+5. **Handlers**: `getOverview` (TTL cache) → `buildRiskReport` →
    optional `Narrator`.
 6. **Ledger** (`payments/ledger.ts`): an `onAfterSettle` hook writes every settled payment as a JSON
    log line and, if configured, a row in `public.api_payments`.

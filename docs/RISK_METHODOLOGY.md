@@ -327,7 +327,7 @@ deterministic: data sources gather the signals, and one pure function judges the
 | Signal | Verdict |
 | --- | --- |
 | A token contract, a Solana program or token account, or a NEAR named account that does not exist | block |
-| A Solana trading pool (an account owned by one of the 15 pool programs in `SOLANA_POOL_PROGRAMS`, read from the pools CoinGecko listed on 13 December 2026), or Solana's burn address | block |
+| A Solana trading pool (an account owned by one of the 21 pool programs in `SOLANA_POOL_PROGRAMS`, read from the pools of the 40 exchanges CoinGecko listed on 13 December 2026), or Solana's burn address | block |
 | Looks like an address the payer paid recently: the same first and last four characters but a different address (addresses of 32 characters or more) | block |
 | A NEAR name that reads like one the payer paid recently: the same once 0/o, 1/l, 5/s, rn/m and vv/w are folded and dashes, underscores and dots dropped (binance-hot.near and binancehot.near) | block |
 | A NEAR name one letter away from one the payer paid recently, after the same folding, when both names are 8 characters or more before their top-level suffix | caution |
@@ -384,10 +384,12 @@ that knows CoinGecko's formats, so a reader of pools straight from Solana can re
 2026, of 528 pools compared, 6 listed $12,000 to $18,500 of SOL each while their vaults held less
 than a cent. So for each pool the lower of the listed balance and the vault's counts; the vault can
 also be higher, because it keeps fees that belong to others. A pool holding under a tenth of what it
-lists is `emptied` and not counted, and a pool that no longer exists holds nothing. The vaults of 13
+lists is `emptied` and not counted, and a pool that no longer exists holds nothing. The vaults of 19
 pool programs are read by their place in the pool's account, and a pump.fun curve by its own SOL
-(`SOLANA_POOL_PROGRAMS`). HumidiFi's accounts, and any program not in that list, do not say where
-their vaults are, so those pools count by their listing alone. If Solana cannot be read, the check
+(`SOLANA_POOL_PROGRAMS`). HumidiFi's accounts, and the few programs not in that list,
+do not say where their vaults are, so those pools count by their listing alone (about 3% of the
+volume in each exchange's 20 busiest pools that day). So does a pump.fun curve paired with a token
+other than SOL. If Solana cannot be read, the check
 fails rather than answer from the listing.
 
 **Real money.** Money is wrapped SOL, USDC or USDT, recognised by mint address

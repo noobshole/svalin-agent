@@ -37,8 +37,9 @@ export const PROOF_NOTE =
  * the rebuilt root must match the registry's root, or no proof is given.
  */
 export class RatingsRegistry {
-  private latest: { at: number; edition: Promise<RegistryEdition> } | undefined;
-  private trees = new Map<string, Promise<EditionTree>>();
+  // Only finished readings are kept: on Cloudflare Workers one request must not wait on another's I/O.
+  private latest: { at: number; edition: RegistryEdition } | undefined;
+  private newestTree: { day: string; tree: EditionTree } | undefined;
 
   constructor(
     private readonly options: RatingsRegistryOptions,
@@ -77,25 +78,17 @@ export class RatingsRegistry {
     });
   }
 
-  private latestUsable(): Promise<RegistryEdition> {
+  private async latestUsable(): Promise<RegistryEdition> {
     if (this.latest && this.now() - this.latest.at < this.ttlMs) return this.latest.edition;
-    const edition = this.view<RegistryEdition | null>("latest_usable").then((found) => {
-      if (!found) throw new Error("no usable edition");
-      return found;
-    });
+    const edition = await this.view<RegistryEdition | null>("latest_usable").catch(() => null);
+    if (!edition) throw unavailable();
     this.latest = { at: this.now(), edition };
-    edition.catch(() => {
-      if (this.latest?.edition === edition) this.latest = undefined;
-    });
-    return edition.catch(() => {
-      throw unavailable();
-    });
+    return edition;
   }
 
-  private tree(edition: RegistryEdition): Promise<EditionTree> {
-    const cached = this.trees.get(edition.day);
-    if (cached) return cached;
-    const tree = (async () => {
+  private async tree(edition: RegistryEdition): Promise<EditionTree> {
+    if (this.newestTree?.day === edition.day) return this.newestTree.tree;
+    try {
       const base = `${this.options.sealedUrl}/${edition.day}`;
       const [response, treeFile] = await Promise.all([
         this.fetchImpl(`${base}/near-token-index.json`, { signal: AbortSignal.timeout(15_000) }),
@@ -109,17 +102,12 @@ export class RatingsRegistry {
       const read = treeFile?.ok ? treeFromBytes(edition.day, rows, new Uint8Array(await treeFile.arrayBuffer())) : null;
       const built = read && treeRoot(read) === edition.root ? read : editionTree(edition.day, rows);
       if (treeRoot(built) !== edition.root) throw new Error("rebuilt root does not match the registry");
+      this.newestTree = { day: edition.day, tree: built };
       return built;
-    })();
-    // Keep only the newest day's tree.
-    this.trees = new Map([[edition.day, tree]]);
-    tree.catch((error: unknown) => {
+    } catch (error) {
       console.error(JSON.stringify({ level: "error", msg: "proof_edition_failed", day: edition.day, error: String(error).slice(0, 200) }));
-      if (this.trees.get(edition.day) === tree) this.trees.delete(edition.day);
-    });
-    return tree.catch(() => {
       throw unavailable();
-    });
+    }
   }
 
   private async view<T>(method: string): Promise<T> {
