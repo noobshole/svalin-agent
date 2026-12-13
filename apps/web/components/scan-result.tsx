@@ -89,6 +89,11 @@ export function ScanResult() {
         Paying this address
         {sealSells && verdict ? <span className={cn("ml-3", verdict.text)}>{verdict.label}</span> : null}
       </h2>
+      {solanaToken ? (
+        <p className="text-mutedForeground">
+          This is a different question from selling. A token’s own address is not a wallet, so money sent straight to it is usually lost, even when the token is a good one.
+        </p>
+      ) : null}
       <CheckView check={result.check} />
     </section>
   ) : null;

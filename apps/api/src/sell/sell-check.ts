@@ -4,8 +4,10 @@
  */
 import { SOLANA_SELL_MONEY } from "@svalin-agent/shared";
 
+import { ApiError } from "../lib/errors.js";
+import { TtlCache } from "../lib/ttl-cache.js";
 import type { PoolReader } from "./coingecko.js";
-import type { PoolSnapshot, SellInputs } from "./engine.js";
+import { assessPool, DEFAULT_SALE_USD, EXIT_COSTLY_SHARE, feeProceeds, otherSide, type PoolSnapshot, type SellInputs, type ThroughToken } from "./engine.js";
 import { mintFacts, type ParsedMintAccount } from "./mint.js";
 
 export interface MintReader {
@@ -19,6 +21,19 @@ const MONEY = new Set(Object.keys(SOLANA_SELL_MONEY));
 export const POOL_MEMORY_MS = 60 * 60_000;
 /** Remembered pools read per answer, the most recently listed first: with up to 20 listed pools, one balance read covers them. */
 export const REMEMBERED_PER_ANSWER = 10;
+
+/**
+ * Many new tokens trade against another token instead of SOL (13 Dec 2026: XMAS against AMZNx, 38,617
+ * sales in a day). The tokens a sale could pass through are read too, one step and no further:
+ * the two its pools trade against most, when those pools list enough to change the answer.
+ */
+export const THROUGH_TOKENS = 2;
+/** A pool listing less than this is not worth following. */
+export const THROUGH_FLOOR_USD = 1_000;
+/** Nor is a token whose pools could add less than this share to the money already counted. */
+export const THROUGH_SHARE = 0.05;
+/** A token passed through is read once a minute, however many tokens are paired with it. */
+const THROUGH_TTL_MS = 60_000;
 
 /**
  * The pools CoinGecko listed for each token in the last hour. Its list now and then leaves a pool out
@@ -59,12 +74,16 @@ export class PoolMemory {
 }
 
 export class SolanaSellChecker {
+  private readonly passed: TtlCache<ThroughToken | null>;
+
   constructor(
     private readonly pools: PoolReader,
     private readonly mints: MintReader,
     private readonly now: () => number = Date.now,
     private readonly memory = new PoolMemory(),
-  ) {}
+  ) {
+    this.passed = new TtlCache(THROUGH_TTL_MS, 200, now);
+  }
 
   /** Everything the rules need, read once; engine.ts's assessSale turns it into an answer for any sale size. */
   async read(mint: string): Promise<SellInputs> {
@@ -72,43 +91,102 @@ export class SolanaSellChecker {
     const read = await this.mints.readMint(mint);
     const facts = mintFacts(read.account, read.slot);
 
-    const [listed, moneyPrices] = await Promise.all([this.pools.tokenPools(mint), this.pools.moneyPrices()]);
     const now = this.now();
-    const listedNow = new Set(listed.pools.map((pool) => pool.address));
-    const remembered = this.memory
-      .recall(mint, now)
-      .filter((address) => !listedNow.has(address))
-      .slice(-REMEMBERED_PER_ANSWER);
-    // Balances are read only for pools with SOL, USDC or USDT on the other side: no other pool can count.
-    // Remembered pools ride along in the same call, so remembering costs no extra call.
-    const withMoney = listed.pools.filter((pool) => {
-      const other = pool.baseMint === mint ? pool.quoteMint : pool.baseMint;
-      return other !== mint && MONEY.has(other);
-    });
-    const toRead = [...withMoney.map((pool) => pool.address), ...remembered];
-    const byAddress = toRead.length > 0 ? await this.pools.readPools(toRead, mint) : new Map<string, PoolSnapshot>();
-    this.memory.note(mint, [...listedNow], now);
-    const poolsAt = new Date(now).toISOString();
+    const [listed, moneyPrices] = await Promise.all([this.poolsOf(mint, now, worthFollowing), this.pools.moneyPrices()]);
+    const countedUsd = listed.pools.reduce((sum, pool) => {
+      const assessed = assessPool(pool, mint, moneyPrices, now);
+      return assessed.counted ? sum + assessed.realMoneyUsd : sum;
+    }, 0);
+    const needed = feeProceeds(countedUsd, DEFAULT_SALE_USD, facts.transferFeePct / 100) < DEFAULT_SALE_USD * EXIT_COSTLY_SHARE;
+    const followed = await Promise.all(tokensToFollow(listed.pools, mint, countedUsd).map((other) => this.readThrough(other, needed)));
 
     return {
       mint,
       symbol: listed.symbol,
       name: listed.name,
-      pools: [
-        ...listed.pools.map((pool) => {
-          const fresh = byAddress.get(pool.address);
-          return fresh ? { ...pool, baseBalance: fresh.baseBalance, quoteBalance: fresh.quoteBalance } : pool;
-        }),
-        // A remembered pool counts only if CoinGecko still knows it and it still holds this token.
-        ...remembered.flatMap((address) => {
-          const pool = byAddress.get(address);
-          return pool && (pool.baseMint === mint || pool.quoteMint === mint) ? [{ ...pool, remembered: true }] : [];
-        }),
-      ],
+      pools: listed.pools,
+      through: followed.filter((token) => token !== null),
       moneyPrices,
       mintFacts: facts,
-      poolsAt,
+      poolsAt: new Date(now).toISOString(),
       now,
     };
   }
+
+  /**
+   * A token on the way: its mint and the pools it has with money. Null when Solana says it is not a token.
+   * Only finished readings are shared: on Cloudflare Workers one request must not wait on another's I/O.
+   */
+  private async readThrough(mint: string, needed: boolean): Promise<ThroughToken | null> {
+    const known = this.passed.get(mint);
+    if (known !== undefined) return known;
+    try {
+      const read = await this.mints.readMint(mint);
+      const facts = mintFacts(read.account, read.slot);
+      const { symbol, pools } = await this.poolsOf(mint, this.now());
+      const token = { mint, symbol, pools, mintFacts: facts };
+      this.passed.set(mint, token);
+      return token;
+    } catch (error) {
+      if (error instanceof ApiError && error.status < 500) {
+        this.passed.set(mint, null);
+        return null;
+      }
+      // An outage fails the answer only when the usual sale needs this token: then leaving it out would
+      // call the sale worse than it is. A token with enough money of its own is answered without it.
+      if (needed) throw error;
+      return null;
+    }
+  }
+
+  /** The token's listed pools, plus the ones remembered from the last hour, with balances for those that could count. */
+  private async poolsOf(mint: string, now: number, alsoRead: (pool: PoolSnapshot) => boolean = () => false) {
+    const listed = await this.pools.tokenPools(mint);
+    const listedNow = new Set(listed.pools.map((pool) => pool.address));
+    const remembered = this.memory
+      .recall(mint, now)
+      .filter((address) => !listedNow.has(address))
+      .slice(-REMEMBERED_PER_ANSWER);
+    // Remembered pools ride along in the same call, so remembering costs no extra call.
+    const couldCount = listed.pools.filter((pool) => {
+      const other = otherSide(pool, mint).mint;
+      return other !== mint && (MONEY.has(other) || alsoRead(pool));
+    });
+    const toRead = [...couldCount.map((pool) => pool.address), ...remembered];
+    const byAddress = toRead.length > 0 ? await this.pools.readPools(toRead, mint) : new Map<string, PoolSnapshot>();
+    this.memory.note(mint, [...listedNow], now);
+
+    const pools: PoolSnapshot[] = [
+      ...listed.pools.map((pool) => {
+        const fresh = byAddress.get(pool.address);
+        return fresh ? { ...pool, baseBalance: fresh.baseBalance, quoteBalance: fresh.quoteBalance } : pool;
+      }),
+      // A remembered pool counts only if CoinGecko still knows it and it still holds this token.
+      ...remembered.flatMap((address) => {
+        const pool = byAddress.get(address);
+        return pool && (pool.baseMint === mint || pool.quoteMint === mint) ? [{ ...pool, remembered: true }] : [];
+      }),
+    ];
+    return { symbol: listed.symbol, name: listed.name, pools };
+  }
+}
+
+/** A pool without money is worth a closer look when it lists something and people trade in it. */
+const worthFollowing = (pool: PoolSnapshot) => pool.reserveUsd >= THROUGH_FLOOR_USD && pool.buys24h + pool.sells24h > 0;
+
+/** The other tokens worth reading, the most traded against first: trades cost money to fake, a listed size does not. */
+function tokensToFollow(pools: PoolSnapshot[], mint: string, countedUsd: number): string[] {
+  const others = new Map<string, { listedUsd: number; trades: number }>();
+  for (const pool of pools) {
+    const other = otherSide(pool, mint).mint;
+    if (!other || other === mint || MONEY.has(other) || !worthFollowing(pool)) continue;
+    const seen = others.get(other) ?? { listedUsd: 0, trades: 0 };
+    others.set(other, { listedUsd: seen.listedUsd + pool.reserveUsd, trades: seen.trades + pool.buys24h + pool.sells24h });
+  }
+  return [...others]
+    // The whole listing, not half: a concentrated pool can hold only the other token.
+    .filter(([, { listedUsd }]) => listedUsd >= THROUGH_SHARE * countedUsd)
+    .sort(([, a], [, b]) => b.trades - a.trades)
+    .slice(0, THROUGH_TOKENS)
+    .map(([other]) => other);
 }

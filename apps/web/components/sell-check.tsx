@@ -29,7 +29,7 @@ const leftOutLabel: Record<Exclude<SellPool["leftOut"], "no-money" | undefined>,
 
 /** Whether a pool's money counts, and if not, why. A pool's name is chosen by whoever made the token, so a fake can read "USDT / USDC". */
 function poolStatus(pool: SellPool) {
-  if (pool.counted) return "Counted";
+  if (pool.counted) return pool.via ? `Counted, sold through ${pool.via.symbol ?? "another token"}` : "Counted";
   if (pool.leftOut === "no-money" || !pool.leftOut) return pool.money ? `Holds no ${pool.money}` : "Its other token is not real SOL, USDC or USDT";
   return leftOutLabel[pool.leftOut];
 }
@@ -42,6 +42,11 @@ export function sellSummary(sell: SolanaSellCheck) {
   const sale = formatUsd(sell.judgedSaleUsd);
   if (sell.verdict === "allow") return `A ${sale} sale keeps most of its value, and nothing found lets the issuer stop it.`;
   if (sell.verdict === "caution") return `A ${sale} sale works today. Read the reasons before you rely on it.`;
+  const blocks = sell.reasons.filter((reason) => reason.severity === "block");
+  // Too new is a different answer from fake or empty, and the reasons say what its pools would pay now.
+  if (blocks.every((reason) => reason.code === "no-real-money") && sell.reasons.some((reason) => reason.code === "new-pools")) {
+    return "Its money sits in pools under a day old, so it is too early to count on selling it.";
+  }
   return "Don’t count on selling this token.";
 }
 
@@ -86,12 +91,12 @@ export function SellCheckSection({ result }: { result: SellResult | null }) {
 
 function SellView({ sell, freeLeft }: { sell: SolanaSellCheck; freeLeft: number | null }) {
   const facts = [
-    { label: "SOL, USDC and USDT a seller could take out", value: formatUsd(sell.realMoneyUsd) },
+    { label: "SOL, USDC and USDT a seller can count on", value: formatUsd(sell.realMoneyUsd) },
     { label: "Liquidity as listings show it", value: formatCompactUsd(sell.shownLiquidityUsd) },
     { label: "Sales into those pools in the last 24 hours", value: sell.sells24h.toLocaleString("en-US") },
     ...sell.exit.quotes.map((quote) => ({
       label: `Selling ${formatUsd(quote.saleUsd)}`,
-      value: `${formatUsd(quote.fetchesUsd)}${quote.lossPct >= 0.05 ? `, ${quote.lossPct.toFixed(1)}% lost` : ""}`,
+      value: sell.realMoneyUsd === 0 ? `${formatUsd(0)} in counted pools` : `${formatUsd(quote.fetchesUsd)}${quote.lossPct >= 0.05 ? `, ${quote.lossPct.toFixed(1)}% lost` : ""}`,
     })),
     { label: "Largest sale losing 1% or less", value: formatUsd(sell.exit.within1PctUsd) },
   ];
@@ -156,7 +161,7 @@ function SellView({ sell, freeLeft }: { sell: SolanaSellCheck; freeLeft: number 
           {sell.data.solanaSlot.toLocaleString("en-US")}.
         </p>
         <p>
-          An estimate from the SOL, USDC and USDT in its pools that are a day old or more and traded in the last 24 hours. Real sales depend on the route.
+          An estimate from the SOL, USDC and USDT it can reach in pools a day old or more that traded in the last 24 hours. Real sales depend on the route.
           Symbols and pool names are chosen by whoever made the token. Not financial advice.{" "}
           <Link className="link text-foreground" href="/docs/sell-check">
             How it works

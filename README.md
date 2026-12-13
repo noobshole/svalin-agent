@@ -48,8 +48,8 @@ In more detail:
 - **Exit value.** What a NEAR wallet or token would actually fetch if sold now, given the real
   money in each pool.
 - **Solana sell check.** `GET /v1/demo/sell/{mint}` says what selling a Solana token would really
-  fetch, counting only the SOL, USDC and USDT in pools a day old or more that traded in the last 24
-  hours, whether its issuer can stop the sale, and whether its symbol imitates a well-known token.
+  fetch, counting only the SOL, USDC and USDT it can reach in pools a day old or more that traded in
+  the last 24 hours, whether its issuer can stop the sale, and whether its symbol imitates a well-known token.
   Free. [How it works](#solana-sell-check).
 - **Svalin Index.** Counts only backing that has held for 24 hours, so liquidity added for five
   minutes cannot buy a grade. Each edition records the SHA-256 of its inputs, and anyone can
@@ -118,7 +118,7 @@ Each step needs no account and no key.
 6. **The tests pass.**
 
    ```bash
-   pnpm install && pnpm build && pnpm test    # 324 API, 38 MCP and 5 website tests
+   pnpm install && pnpm build && pnpm test    # 339 API, 38 MCP and 5 website tests
    cd guard && cargo test                     # 201 tests: the vault, the registry, the check program
    ```
 
@@ -203,7 +203,8 @@ pnpm dev                  # API on :4000, website on :3000
 
 Open http://localhost:3000/scan and paste a Solana token, such as JUP
 (`JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN`), or a NEAR account. Neither needs a key: without
-`COINGECKO_API_KEY` the sell check reads CoinGecko's public GeckoTerminal API. Solana wallet reports
+`COINGECKO_API_KEY` the sell check reads CoinGecko's public GeckoTerminal API, which allows only a few
+calls a minute, so wait a minute if it says it is rate limited. Solana wallet reports
 need a free [Helius](https://dashboard.helius.dev) key in `.env`.
 
 ## Project structure
@@ -240,13 +241,14 @@ Listings add up both sides of a pool and price the token's side at the token's o
 holding billions of a token against $5 lists billions. On 9 December 2026 a token spelling USDT in
 Armenian, Cyrillic and Cherokee letters listed $12.45 billion of liquidity and held $6.30. The sell
 check counts only what a seller could take out, then judges one sale ($1,000, or `?amountUsd=`).
-On 12 December none of its pools with real money had traded in 24 hours, so nothing counted:
+On 13 December only one of its pools with real money had traded in 24 hours, and it held less than a
+cent:
 
-![The Scan page blocks a token that spells USDT with look-alike letters. Listings show $2.3 billion of liquidity, and a seller could take out $0.00.](docs/images/sell-check-block.png)
+![The Scan page blocks a token that spells USDT with look-alike letters. Listings show $2.3 billion of liquidity, and a seller can count on $0.00.](docs/images/sell-check-block.png)
 
 | Each pool, and why it does not count | A token with real money behind it |
 | --- | --- |
-| ![The fake token's pools. One lists $616.1 million and holds $1.29.](docs/images/sell-check-pools.png) | ![The Scan page allows JUP. Selling $1,000 of it would fetch $999.16.](docs/images/sell-check-allow.png) |
+| ![The fake token's pools. One lists $616.1 million and holds $1.35.](docs/images/sell-check-pools.png) | ![The Scan page allows JUP. Selling $1,000 of it would fetch $999.39.](docs/images/sell-check-allow.png) |
 
 The same check from the API:
 
@@ -263,10 +265,13 @@ function, documented in [the methodology](docs/RISK_METHODOLOGY.md#solana-sell-c
 
 - `/onchain/networks/solana/tokens/{mint}/pools` lists the token's pools with each pool's age, its
   24-hour buys and sells, its listed liquidity and the token's price in it.
-- `/onchain/networks/solana/pools/multi/{pools}?include_composition=true` gives both sides' balances,
-  read only for pools paired with SOL, USDC or USDT. That balance is the real money.
+- `/onchain/networks/solana/pools/multi/{pools}?include_composition=true` gives both sides' balances.
+  The SOL, USDC or USDT side is the real money. A pool paired with another token, such as WBTC or a
+  tokenised share, counts for what that token itself sells for, read the same way, one step and no
+  further.
 - `/onchain/simple/networks/solana/token_price/{mints}` prices SOL, USDC and USDT once per answer.
-- At most three calls per token, and answers are reused for a minute. A pool the list gave within
+- Three calls for most tokens, up to seven when a token trades mainly against others, and answers are
+  reused for a minute. A pool the list gave within
   the last hour but leaves out now is still read by its address, in the same balance call, and
   marked `remembered`, because the list now and then drops a pool for a while. The CoinGecko
   reader is one file, [`apps/api/src/sell/coingecko.ts`](apps/api/src/sell/coingecko.ts). Nothing

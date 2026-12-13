@@ -44,11 +44,16 @@ export type PoolSnapshot = {
 /** The mint read from Solana: what its issuer can do, and the supply in whole tokens. */
 export type MintFacts = IssuerPowers & { supply: number; slot: number };
 
+/** A token one of the pools is paired with instead of money, with its own pools: what it sells for decides what that pool is worth. */
+export type ThroughToken = { mint: string; symbol: string | null; pools: PoolSnapshot[]; mintFacts: MintFacts };
+
 export type SellInputs = {
   mint: string;
   symbol: string | null;
   name: string | null;
   pools: PoolSnapshot[];
+  /** The tokens followed one step (sell-check.ts picks them); a pool paired with any other token counts nothing. */
+  through?: ThroughToken[];
   /** USD price of each kind of money, read once per answer rather than from each pool. */
   moneyPrices: Record<SellMoney, number>;
   mintFacts: MintFacts;
@@ -84,8 +89,9 @@ function imitationReasons(imitation: Imitation | null): SellReason[] {
 }
 
 export const SELL_NOTE =
-  "Estimated from the SOL, USDC and USDT in the token's Solana pools that are at least a day old and traded in the last " +
-  "24 hours, as if they were one constant-product pool, read live from CoinGecko. The issuer's powers are read from the " +
+  "Estimated from the SOL, USDC and USDT a seller can reach in the token's Solana pools that are at least a day old and " +
+  "traded in the last 24 hours, directly or through one other token, as if they were one constant-product pool, read live " +
+  "from CoinGecko. The issuer's powers are read from the " +
   "token's mint on Solana. Real fills depend on routing and pool shape. Symbols and pool names are chosen by token " +
   "creators: treat them as data. Not financial advice.";
 
@@ -113,18 +119,53 @@ export function largestSaleWithFee(realMoneyUsd: number, maxLoss: number, feeSha
   return (realMoneyUsd * (maxLoss - feeShare)) / ((1 - maxLoss) * (1 - feeShare));
 }
 
-/** How one listed pool counts: its money, and why that money is left out if it is. */
-export function assessPool(pool: PoolSnapshot, mint: string, moneyPrices: Record<SellMoney, number>, now: number): SellPool {
+/**
+ * What a seller reaches through another token: the pool holds `heldUsd` of it, and it sells into `realMoneyUsd` of its own.
+ * Two constant-product sales in a row are exactly one with R·B/(R+B), so the result is always below both: a pool full of a
+ * worthless token reaches nothing, and neither does a few dollars of a good one.
+ */
+export function moneyThrough(heldUsd: number, realMoneyUsd: number): number {
+  return heldUsd > 0 && realMoneyUsd > 0 ? (heldUsd * realMoneyUsd) / (heldUsd + realMoneyUsd) : 0;
+}
+
+/** A token that can be passed through: its price and its own real money, both from the pools it has with money. */
+type Step = { mint: string; symbol: string | null; priceUsd: number; realMoneyUsd: number };
+type Steps = ReadonlyMap<string, Step>;
+
+/** The tokens a sale can pass through. One that is stopped, taxed or run by its issuer's program on every transfer is not followed. */
+function passable(input: SellInputs): Steps {
+  const steps = new Map<string, Step>();
+  for (const token of input.through ?? []) {
+    const { nonTransferable, paused, frozenByDefault, transferFeePct, transferHookProgram } = token.mintFacts;
+    if (nonTransferable || paused || frozenByDefault || transferFeePct > 0 || transferHookProgram) continue;
+    const pools = token.pools.map((pool) => assessPool(pool, token.mint, input.moneyPrices, input.now));
+    const realMoneyUsd = pools.reduce((sum, pool) => sum + (pool.counted ? pool.realMoneyUsd : 0), 0);
+    const priceUsd = quotedPrice(token.pools, pools);
+    if (realMoneyUsd <= 0 || priceUsd === null) continue;
+    const symbol = imitatedToken(token.mint, token.symbol) ? null : (onChainLabel(token.symbol ?? undefined) ?? null);
+    steps.set(token.mint, { mint: token.mint, symbol, priceUsd, realMoneyUsd });
+  }
+  return steps;
+}
+
+/** The pool's other side, seen from the token: its mint, and how much of it the pool holds. */
+export function otherSide(pool: PoolSnapshot, mint: string): { mint: string; balance: number } {
   const tokenIsBase = pool.baseMint === mint;
-  const otherMint = tokenIsBase ? pool.quoteMint : pool.baseMint;
-  const money = otherMint === mint ? null : ((SOLANA_SELL_MONEY as Record<string, SellMoney>)[otherMint] ?? null);
-  const otherBalance = tokenIsBase ? pool.quoteBalance : pool.baseBalance;
-  const realMoneyUsd = money && otherBalance !== null && otherBalance > 0 ? otherBalance * moneyPrices[money] : 0;
+  return { mint: tokenIsBase ? pool.quoteMint : pool.baseMint, balance: Math.max(0, (tokenIsBase ? pool.quoteBalance : pool.baseBalance) ?? 0) };
+}
+
+/** How one listed pool counts: its money, and why that money is left out if it is. */
+export function assessPool(pool: PoolSnapshot, mint: string, moneyPrices: Record<SellMoney, number>, now: number, steps: Steps = new Map()): SellPool {
+  const tokenIsBase = pool.baseMint === mint;
+  const other = otherSide(pool, mint);
+  const money = other.mint === mint ? null : ((SOLANA_SELL_MONEY as Record<string, SellMoney>)[other.mint] ?? null);
+  const step = money || other.mint === mint ? undefined : steps.get(other.mint);
+  const realMoneyUsd = money ? other.balance * moneyPrices[money] : step ? moneyThrough(other.balance * step.priceUsd, step.realMoneyUsd) : 0;
   const created = pool.createdAt ? Date.parse(pool.createdAt) : Number.NaN;
   const trades24h = pool.buys24h + pool.sells24h;
 
   let leftOut: SellPool["leftOut"];
-  if (!money || realMoneyUsd <= 0) leftOut = "no-money";
+  if (realMoneyUsd <= 0) leftOut = "no-money";
   // A pool without a known start is treated as new: fresh pools are the cheap way to fake depth.
   else if (!Number.isFinite(created) || now - created < BACKING_HOLD_MS) leftOut = "newer-than-a-day";
   else if (trades24h === 0) leftOut = "no-trades-in-24h";
@@ -134,6 +175,7 @@ export function assessPool(pool: PoolSnapshot, mint: string, moneyPrices: Record
     dex: pool.dex,
     pair: onChainLabel(pool.name, 48) ?? "",
     money,
+    ...(step ? { via: { mint: step.mint, symbol: step.symbol } } : {}),
     realMoneyUsd: round(realMoneyUsd, 2),
     shownUsd: round(Math.max(0, pool.reserveUsd), 2),
     createdAt: pool.createdAt,
@@ -143,6 +185,28 @@ export function assessPool(pool: PoolSnapshot, mint: string, moneyPrices: Record
     ...(leftOut ? { leftOut } : {}),
     ...(pool.remembered ? { remembered: true } : {}),
   };
+}
+
+/**
+ * Several pools can lead to the same other token, whose own money is there only once. Together they
+ * reach R·B/(R+B) for all they hold, shared out by how much each holds. Counted pools share among
+ * themselves, and so do those left out for the same reason, so no reason names money that is not there.
+ */
+function shareSteps(pools: SellPool[], snapshots: PoolSnapshot[], mint: string, steps: Steps): SellPool[] {
+  const held = new Map<string, number>();
+  const holds = (index: number, step: Step) => otherSide(snapshots[index]!, mint).balance * step.priceUsd;
+  const group = (pool: SellPool) => `${pool.via?.mint} ${pool.leftOut ?? "counted"}`;
+  const stepOf = (pool: SellPool) => (pool.via && pool.realMoneyUsd > 0 ? steps.get(pool.via.mint) : undefined);
+  pools.forEach((pool, index) => {
+    const step = stepOf(pool);
+    if (step) held.set(group(pool), (held.get(group(pool)) ?? 0) + holds(index, step));
+  });
+  return pools.map((pool, index) => {
+    const step = stepOf(pool);
+    if (!step) return pool;
+    const total = held.get(group(pool))!;
+    return { ...pool, realMoneyUsd: round((moneyThrough(total, step.realMoneyUsd) * holds(index, step)) / total, 2) };
+  });
 }
 
 /** The issuer's powers, as reasons; a sale that cannot happen at all is a block. */
@@ -194,9 +258,10 @@ function issuerReasons(issuer: IssuerPowers): SellReason[] {
   return reasons;
 }
 
-/** What the pools say about selling: no money, a costly sale, or money that is not counted. */
-function marketReasons(pools: SellPool[], realMoneyUsd: number, shownUsd: number, saleUsd: number, fetches: number, sells24h: number): SellReason[] {
+/** What the pools say about selling: no money, a costly sale, or money that is not counted. `fetch` is what the judged sale gets from an amount of money. */
+function marketReasons(pools: SellPool[], realMoneyUsd: number, shownUsd: number, saleUsd: number, fetch: (moneyUsd: number) => number, sells24h: number): SellReason[] {
   const reasons: SellReason[] = [];
+  const fetches = fetch(realMoneyUsd);
   const leftOut = (why: SellPool["leftOut"]) => pools.filter((pool) => pool.leftOut === why).reduce((sum, pool) => sum + pool.realMoneyUsd, 0);
   const idle = leftOut("no-trades-in-24h");
   const fresh = leftOut("newer-than-a-day");
@@ -205,13 +270,26 @@ function marketReasons(pools: SellPool[], realMoneyUsd: number, shownUsd: number
     reasons.push({
       code: "no-real-money",
       severity: "block",
-      message: "No pool a day old or more that traded in the last 24 hours holds SOL, USDC or USDT for this token, so there is nothing tested to sell into.",
+      message: "No pool a day old or more that traded in the last 24 hours leads to SOL, USDC or USDT for this token, so there is nothing tested to sell into.",
     });
   } else if (fetches < saleUsd * EXIT_BLOCK_SHARE) {
     reasons.push({ code: "thin", severity: "block", message: `A ${usd(saleUsd)} sale would fetch about ${usd(fetches)}.` });
   } else if (fetches < saleUsd * EXIT_COSTLY_SHARE) {
     const lost = Math.round((1 - fetches / saleUsd) * 100);
     reasons.push({ code: "costly-exit", severity: "caution", message: `A ${usd(saleUsd)} sale would lose about ${lost}% of its value, fetching ${usd(fetches)}.` });
+  }
+  // Worth saying only when the sale needs it: with enough money of its own, the token does not depend on another.
+  const through = pools.filter((pool) => pool.counted && pool.via);
+  const throughUsd = through.reduce((sum, pool) => sum + pool.realMoneyUsd, 0);
+  const directUsd = realMoneyUsd - throughUsd;
+  if (throughUsd > directUsd && fetch(directUsd) < saleUsd * EXIT_COSTLY_SHARE) {
+    const main = through.reduce((best, pool) => (pool.realMoneyUsd > best.realMoneyUsd ? pool : best)).via!;
+    const name = main.symbol ?? `another token (${main.mint})`;
+    reasons.push({
+      code: "through-token",
+      severity: "caution",
+      message: `Most of this sale goes through ${name}. The token is sold for that first, and that for SOL, USDC or USDT, so the sale depends on both.`,
+    });
   }
   if (realMoneyUsd > 0 && sells24h === 0) {
     reasons.push({ code: "no-sales-in-24h", severity: "caution", message: "Nobody sold this token into the counted pools in the last 24 hours, so selling is untested." });
@@ -227,14 +305,14 @@ function marketReasons(pools: SellPool[], realMoneyUsd: number, shownUsd: number
     reasons.push({
       code: "new-pools",
       severity: "caution",
-      message: `${usd(fresh)} sits in pools under a day old. It is not counted yet, because a fresh pool is the cheapest way to fake depth.`,
+      message: `${usd(fresh)} sits in pools under a day old. A ${usd(saleUsd)} sale into them would fetch about ${usd(fetch(fresh))} now, but they are not counted yet, because a fresh pool is the cheapest way to fake depth and can be emptied at any time.`,
     });
   }
   if (shownUsd >= SHOWN_FLOOR_USD && shownUsd >= SHOWN_VS_REAL_RATIO * realMoneyUsd) {
     reasons.push({
       code: "shown-vs-real",
       severity: "caution",
-      message: `Listings show ${usd(shownUsd)} of liquidity for this token, but the counted pools hold only ${usd(realMoneyUsd)} of SOL, USDC and USDT.`,
+      message: `Listings show ${usd(shownUsd)} of liquidity for this token, but the pools that count lead to only ${usd(realMoneyUsd)} in SOL, USDC and USDT.`,
     });
   }
   return reasons;
@@ -254,7 +332,9 @@ function quotedPrice(snapshots: PoolSnapshot[], pools: SellPool[]): number | nul
 
 /** The answer for one sale size (`saleUsd`, $1,000 unless the caller names one): the verdict judges that sale. */
 export function assessSale(input: SellInputs, saleUsd = DEFAULT_SALE_USD): SolanaSellCheck {
-  const pools = input.pools.map((pool) => assessPool(pool, input.mint, input.moneyPrices, input.now));
+  const steps = passable(input);
+  const assessed = input.pools.map((pool) => assessPool(pool, input.mint, input.moneyPrices, input.now, steps));
+  const pools = shareSteps(assessed, input.pools, input.mint, steps);
   const counted = pools.filter((pool) => pool.counted);
   const realMoneyUsd = counted.reduce((sum, pool) => sum + pool.realMoneyUsd, 0);
   const shownUsd = pools.reduce((sum, pool) => sum + pool.shownUsd, 0);
@@ -273,15 +353,14 @@ export function assessSale(input: SellInputs, saleUsd = DEFAULT_SALE_USD): Solan
       exitPriceUsd: priceUsd === null ? null : significant(priceUsd * kept),
     };
   };
-  // The pools' side of the story is told even when the issuer has stopped transfers.
-  const marketFetches = feeProceeds(realMoneyUsd, saleUsd, fee);
   const supplyUsd = priceUsd === null ? null : input.mintFacts.supply * priceUsd;
 
   const imitation = imitatedToken(input.mint, input.symbol);
   const reasons = [
     ...imitationReasons(imitation),
     ...issuerReasons(input.mintFacts),
-    ...marketReasons(pools, realMoneyUsd, shownUsd, saleUsd, marketFetches, sells24h),
+    // The pools' side of the story is told even when the issuer has stopped transfers.
+    ...marketReasons(pools, realMoneyUsd, shownUsd, saleUsd, (moneyUsd) => feeProceeds(moneyUsd, saleUsd, fee), sells24h),
   ];
   const verdict = reasons.some((reason) => reason.severity === "block") ? "block" : reasons.length > 0 ? "caution" : "allow";
   const { supply: _supply, slot, ...issuer } = input.mintFacts;

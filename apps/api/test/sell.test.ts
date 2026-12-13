@@ -4,10 +4,20 @@ import { describe, expect, it, vi } from "vitest";
 import { createApp } from "../src/app.js";
 import { ApiError } from "../src/lib/errors.js";
 import { CoinGeckoPools } from "../src/sell/coingecko.js";
-import { assessPool, assessSale, feeProceeds, largestSaleWithFee, type MintFacts, type PoolSnapshot, type SellInputs } from "../src/sell/engine.js";
+import {
+  assessPool,
+  assessSale,
+  feeProceeds,
+  largestSaleWithFee,
+  moneyThrough,
+  type MintFacts,
+  type PoolSnapshot,
+  type SellInputs,
+  type ThroughToken,
+} from "../src/sell/engine.js";
 import { imitatedToken, symbolSkeleton } from "../src/sell/imitation.js";
 import { base58Bytes, mintFacts, type ParsedMintAccount } from "../src/sell/mint.js";
-import { PoolMemory, REMEMBERED_PER_ANSWER, SolanaSellChecker } from "../src/sell/sell-check.js";
+import { PoolMemory, REMEMBERED_PER_ANSWER, SolanaSellChecker, THROUGH_TOKENS } from "../src/sell/sell-check.js";
 import fakeMulti from "./fixtures/sell/fake-usdt-multi.json" with { type: "json" };
 import fakePools from "./fixtures/sell/fake-usdt-pools.json" with { type: "json" };
 import jupMint from "./fixtures/sell/jup-mint.json" with { type: "json" };
@@ -203,6 +213,192 @@ describe("sell check rules", () => {
   });
 });
 
+describe("pools paired with another token", () => {
+  const SHARE = "EwcG1nbXjE4fhEvrzj4gwcFFSQpTjzzxGUBtVqMzQpwq";
+  const DEEP = 260_000;
+
+  /** Another token worth $200, with `money` dollars of USDC behind it. */
+  const other = (money = DEEP, facts: Partial<MintFacts> = {}, overrides: Partial<ThroughToken> = {}): ThroughToken => ({
+    mint: SHARE,
+    symbol: "AMZNx",
+    mintFacts: { ...plainMint, ...facts },
+    pools: money > 0 ? [pool({ name: "AMZNx / USDC", baseMint: SHARE, quoteMint: USDC, quoteBalance: money, tokenPriceUsd: 200 })] : [],
+    ...overrides,
+  });
+  /** A pool of TOKEN against that token, holding `heldUsd` of it. */
+  const paired = (heldUsd: number, overrides: Partial<PoolSnapshot> = {}) =>
+    pool({ name: "TKN / AMZNx", quoteMint: SHARE, quoteBalance: heldUsd / 200, reserveUsd: heldUsd * 2, sells24h: 38_617, ...overrides });
+  const through = (pools: PoolSnapshot[], tokens: ThroughToken[] = [other()], saleUsd?: number) => assessSale({ ...inputs(pools), through: tokens }, saleUsd);
+
+  it("count what the other token itself sells for (XMAS against AMZNx, 13 Dec 2026)", () => {
+    const result = through([paired(45_000)]);
+    // Selling into $45,000 of AMZNx and then that into $260,000 of USDC is one sale into R·B/(R+B).
+    const reach = (45_000 * DEEP) / (45_000 + DEEP);
+    expect(result.realMoneyUsd).toBeCloseTo(reach, 2);
+    const afterFirst = feeProceeds(45_000, 10_000, 0);
+    expect(result.exit.quotes[1]!.fetchesUsd).toBeCloseTo(feeProceeds(DEEP, afterFirst, 0), 1);
+    expect(result.pools[0]).toMatchObject({ counted: true, money: null, via: { mint: SHARE, symbol: "AMZNx" } });
+    expect(result.sells24h).toBe(38_617);
+    expect(result.verdict).toBe("caution");
+    expect(codes(result)).toEqual(["through-token"]);
+    expect(result.reasons[0]!.message).toContain("AMZNx");
+  });
+
+  it("count nothing when the other token has no money of its own, however much they list", () => {
+    const result = through([paired(1_600_000_000)], [other(0)]);
+    expect(result.realMoneyUsd).toBe(0);
+    expect(result.verdict).toBe("block");
+    expect(result.pools[0]).toMatchObject({ counted: false, leftOut: "no-money" });
+    expect(result.pools[0]!.via).toBeUndefined();
+  });
+
+  it("can never reach more than either side really holds", () => {
+    expect(moneyThrough(1_600_000_000, 100)).toBeLessThan(100);
+    expect(moneyThrough(5, DEEP)).toBeLessThan(5);
+    expect(moneyThrough(0, DEEP)).toBe(0);
+    // A few dollars of a good token under billions of the fake one's own coins.
+    const dressed = through([paired(5, { reserveUsd: 2_000_000_000 })]);
+    expect(dressed.realMoneyUsd).toBeLessThanOrEqual(5);
+    expect(dressed.verdict).toBe("block");
+    // A worthless token with $100 behind it, at an invented price.
+    const invented = through([paired(1_600_000_000)], [other(100)]);
+    expect(invented.realMoneyUsd).toBeLessThanOrEqual(100);
+    expect(invented.verdict).toBe("block");
+  });
+
+  it("share the other token's money once, however many pools lead to it", () => {
+    const one = through([paired(40_000)]).realMoneyUsd;
+    const split = through([paired(10_000), paired(30_000)]);
+    expect(split.realMoneyUsd).toBeCloseTo(one, 1);
+    expect(split.pools[0]!.realMoneyUsd / split.pools[1]!.realMoneyUsd).toBeCloseTo(3, 3);
+    expect(through(Array.from({ length: 10 }, () => paired(1_000_000)))!.realMoneyUsd).toBeLessThan(DEEP);
+  });
+
+  it("share it among uncounted pools too, so no reason names money that is not there", () => {
+    const fresh = { createdAt: new Date(NOW - 3 * 60 * 60 * 1000).toISOString() };
+    const result = through(Array.from({ length: 10 }, () => paired(1_000_000, fresh)));
+    expect(result.pools.reduce((sum, entry) => sum + entry.realMoneyUsd, 0)).toBeLessThan(DEEP);
+    expect(codes(result)).toContain("new-pools");
+  });
+
+  it("are not followed when the other token is stopped, taxed or run by its issuer's program", () => {
+    for (const facts of [{ paused: true }, { nonTransferable: true }, { frozenByDefault: true }, { transferFeePct: 1 }, { transferHookProgram: "Hook111111111111111111111111111111111111111" }]) {
+      expect(through([paired(45_000)], [other(DEEP, facts)]).realMoneyUsd).toBe(0);
+    }
+  });
+
+  it("raise no caution when the token has enough money of its own", () => {
+    const result = through([pool({}, 1_000), paired(400_000)]); // $60,000 of SOL keeps 98% of $1,000
+    expect(result.realMoneyUsd).toBeGreaterThan(200_000);
+    expect(result.verdict).toBe("allow");
+    // A $10,000 sale does need them.
+    expect(codes(through([pool({}, 1_000), paired(400_000)], [other()], 10_000))).toEqual(["through-token"]);
+  });
+
+  it("wait a day and need a trade like any other pool", () => {
+    const fresh = through([paired(45_000, { createdAt: new Date(NOW - 3 * 60 * 60 * 1000).toISOString() })]);
+    expect(fresh.pools[0]).toMatchObject({ counted: false, leftOut: "newer-than-a-day" });
+    expect(codes(fresh)).toEqual(["no-real-money", "new-pools", "shown-vs-real"]);
+    expect(through([paired(45_000, { buys24h: 0, sells24h: 0 })]).pools[0]!.leftOut).toBe("no-trades-in-24h");
+  });
+
+  it("never repeat a copied symbol as if it were the real token", () => {
+    const result = through([paired(45_000)], [other(DEEP, {}, { symbol: "USDC" })]);
+    expect(result.pools[0]!.via).toEqual({ mint: SHARE, symbol: null });
+    expect(result.reasons[0]!.message).toContain(SHARE);
+    expect(result.reasons[0]!.message).not.toContain("goes through USDC");
+  });
+});
+
+describe("pools under a day old", () => {
+  it("say what a sale would fetch now, and why it does not count", () => {
+    const result = sale([pool({ createdAt: new Date(NOW - 5 * 60 * 60 * 1000).toISOString() }, 200)]); // $12,000
+    expect(result.verdict).toBe("block");
+    expect(result.exit.quotes[0]!.fetchesUsd).toBe(0);
+    const message = result.reasons.find((reason) => reason.code === "new-pools")!.message;
+    expect(message).toContain("$12,000 sits in pools under a day old");
+    expect(message).toContain("would fetch about $923 now");
+  });
+});
+
+describe("following a pool's other token", () => {
+  const A = "AAAA111111111111111111111111111111111111111";
+  const B = "BBBB111111111111111111111111111111111111111";
+  const C = "CCCC111111111111111111111111111111111111111";
+  const plain = { slot: 1, account: jupMint.result.value as ParsedMintAccount };
+
+  /** A reader over a fixed map of pools, which records every token asked for. */
+  function setup(lists: Record<string, PoolSnapshot[]>, readMint: (mint: string) => Promise<typeof plain> = async () => plain, clock = () => NOW) {
+    const asked: string[] = [];
+    const reader = {
+      tokenPools: async (mint: string) => {
+        asked.push(mint);
+        return { symbol: mint.slice(0, 4), name: null, pools: lists[mint] ?? [] };
+      },
+      readPools: async (addresses: string[]) => new Map(Object.values(lists).flat().filter((entry) => addresses.includes(entry.address)).map((entry) => [entry.address, entry])),
+      moneyPrices: async () => PRICES,
+    };
+    return { asked, checker: new SolanaSellChecker(reader, { readMint }, clock) };
+  }
+  const against = (mint: string, trades: number, listed = 90_000) => pool({ quoteMint: mint, quoteBalance: listed / 2, reserveUsd: listed, buys24h: 0, sells24h: trades });
+  const backed = (mint: string) => [pool({ baseMint: mint, tokenPriceUsd: 1 }, 5_000)];
+
+  it("reads the two it trades against most, one step and no further", async () => {
+    const { asked, checker } = setup({ [TOKEN]: [against(A, 10), against(B, 900), against(C, 500)], [B]: [against(A, 9_999), ...backed(B)], [C]: backed(C), [A]: backed(A) });
+    const result = assessSale(await checker.read(TOKEN));
+    expect(asked).toEqual([TOKEN, B, C]);
+    expect(THROUGH_TOKENS).toBe(2);
+    expect(result.pools.filter((entry) => entry.counted).map((entry) => entry.via?.mint).sort()).toEqual([B, C]);
+    expect(result.pools.find((entry) => entry.leftOut)).toMatchObject({ leftOut: "no-money" });
+  });
+
+  it("spends nothing on pools too small to change the answer, or that nobody trades in", async () => {
+    const { asked, checker } = setup({ [TOKEN]: [pool({}, 20_000), against(A, 900, 50_000), against(B, 900, 900), against(C, 0, 5_000_000)] });
+    await checker.read(TOKEN); // $1.2 million of SOL: $50,000 more would not move the answer
+    expect(asked).toEqual([TOKEN]);
+  });
+
+  it("reads a token many others are paired with once a minute", async () => {
+    let now = NOW;
+    const { asked, checker } = setup({ [TOKEN]: [against(A, 10)], [JUP]: [pool({ baseMint: JUP, quoteMint: A, quoteBalance: 45_000, reserveUsd: 90_000 })], [A]: backed(A) }, undefined, () => now);
+    await checker.read(TOKEN);
+    await checker.read(JUP);
+    expect(asked).toEqual([TOKEN, A, JUP]);
+    now = NOW + 61_000;
+    await checker.read(TOKEN);
+    expect(asked).toEqual([TOKEN, A, JUP, TOKEN, A]);
+  });
+
+  it("leaves out a token Solana does not know, and fails rather than understate when a reading fails", async () => {
+    const lists = { [TOKEN]: [against(A, 10)], [A]: backed(A) };
+    const unknown = setup(lists, async (mint) => (mint === A ? { slot: 1, account: null as never } : plain));
+    expect((await unknown.checker.read(TOKEN)).through).toEqual([]);
+    const down = setup(lists, async (mint) => {
+      if (mint === A) throw new ApiError(503, "solana_unavailable", "Try again.");
+      return plain;
+    });
+    await expect(down.checker.read(TOKEN)).rejects.toMatchObject({ status: 503 });
+    // With $60,000 of SOL of its own the usual sale does not need it, so the answer still comes.
+    const enough = setup({ ...lists, [TOKEN]: [pool(), against(A, 10)] }, async (mint) => {
+      if (mint === A) throw new ApiError(503, "solana_unavailable", "Try again.");
+      return plain;
+    });
+    expect(assessSale(await enough.checker.read(TOKEN)).verdict).toBe("allow");
+  });
+
+  it("never waits on another request's unfinished reading", async () => {
+    let first = true;
+    const { checker } = setup({ [TOKEN]: [against(A, 10)], [A]: backed(A) }, (mint) => {
+      if (mint !== A || !first) return Promise.resolve(plain);
+      first = false;
+      return new Promise(() => undefined); // the first visitor left, so this never settles
+    });
+    void checker.read(TOKEN);
+    await new Promise((resume) => setTimeout(resume, 5));
+    expect((await checker.read(TOKEN)).through).toHaveLength(1);
+  });
+});
+
 describe("look-alike symbols", () => {
   it("reads other scripts the way a person does", () => {
     expect(symbolSkeleton("ՍЅᎠТ")).toBe("USDT"); // Armenian, Cyrillic, Cherokee, Cyrillic
@@ -348,11 +544,14 @@ describe("sell check on the fake USDT captured on 9 Dec 2026", () => {
     // The price comes from the deepest real pool (USDC), not the fake-against-fake pool listed first.
     expect(result.priceUsd).toBeCloseTo(0.99979675, 6);
     expect(result.data).toEqual({ poolsAt: new Date(NOW).toISOString(), solanaSlot: 479_237_627, poolsListed: 9, poolsRemembered: 0 });
-    // Three calls: pools, balances for the pools paired with money only, and prices.
-    expect(calls).toHaveLength(3);
+    // Three calls for it: pools, balances for the pools that could count, and prices. A fourth looks for
+    // money behind the other fake one of its pools is paired with, and finds none.
+    expect(calls).toHaveLength(4);
+    expect(calls.filter((url) => url.includes("/tokens/")).map((url) => url.includes(FAKE_USDT))).toEqual([true, false]);
     const multi = calls.find((url) => url.includes("/pools/multi/"))!;
     expect(multi).toContain("include_composition=true");
-    expect(multi).not.toContain("EDJdCNijPJwEL28mHWQteNDoRC1RfZG1iqB5XezW9bp7"); // the fake-against-fake pool
+    // The pool listing the most, a fake against another fake, is read and still counts nothing.
+    expect(result.pools.find((entry) => entry.address === "EDJdCNijPJwEL28mHWQteNDoRC1RfZG1iqB5XezW9bp7")).toMatchObject({ realMoneyUsd: 0, leftOut: "no-money" });
   });
 
   it("uses CoinGecko's keyed API with the key in a header when there is one", async () => {
@@ -440,7 +639,7 @@ describe("steady answers when CoinGecko's list leaves a pool out", () => {
     expect(before.pools.some((entry) => entry.remembered)).toBe(false);
     expect(after.data).toMatchObject({ poolsListed: 8, poolsRemembered: 1 });
     // No extra call: one list read and one balance read, which carries the remembered pool (prices are reused for a minute).
-    expect(calls.filter((url) => !url.includes("/token_price/"))).toHaveLength(2);
+    expect(calls.filter((url) => url.includes(`/tokens/${FAKE_USDT}/`) || url.includes("/pools/multi/"))).toHaveLength(2);
     expect(calls.find((url) => url.includes("/pools/multi/"))).toContain(BIG);
   });
 

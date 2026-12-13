@@ -200,7 +200,7 @@ export function createSvalinMcpServer(client: SvalinClient) {
     {
       title: "Solana sell check (free)",
       description:
-        "FREE, 30 a day apart from the other free tools. Before buying, accepting or selling a Solana token: what selling it would really fetch from the SOL, USDC and USDT in its pools (pools under a day old or with no trades in 24 hours do not count), whether its issuer can stop the sale (freeze, pause, transfer fee or hook, read from the mint on Solana), and whether its symbol imitates a well-known token. allow, caution or block for $1,000 or your own amountUsd. Pool data from CoinGecko. Read-only.",
+        "FREE, 30 a day apart from the other free tools. Before buying, accepting or selling a Solana token: what selling it would really fetch, counting the SOL, USDC and USDT its pools lead to, directly or through one other token (pools under a day old or with no trades in 24 hours do not count), whether its issuer can stop the sale (freeze, pause, transfer fee or hook, read from the mint on Solana), and whether its symbol imitates a well-known token. allow, caution or block for $1,000 or your own amountUsd. Pool data from CoinGecko. Read-only.",
       inputSchema: {
         mint: z
           .string()
