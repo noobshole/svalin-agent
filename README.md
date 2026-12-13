@@ -259,7 +259,7 @@ and $100K would fetch, the issuer's powers, and every pool read, each counted or
 reason. Agents get it as the free `svalin_sell_check` tool in `svalin-mcp`. The rules are one pure
 function, documented in [the methodology](docs/RISK_METHODOLOGY.md#solana-sell-check).
 
-How the CoinGecko API is used:
+### How CoinGecko API is used
 
 - `/onchain/networks/solana/tokens/{mint}/pools` lists the token's pools with each pool's age, its
   24-hour buys and sells, its listed liquidity and the token's price in it.
@@ -272,7 +272,7 @@ How the CoinGecko API is used:
   reader is one file, [`apps/api/src/sell/coingecko.ts`](apps/api/src/sell/coingecko.ts). Nothing
   else depends on CoinGecko's formats.
 
-How Solana is used:
+### How Solana is used
 
 - The token's mint is read from Solana with `getAccountInfo`, at a slot every answer names: its mint
   and freeze authorities, and the Token-2022 extensions that can stop or tax a sale (permanent
@@ -280,8 +280,10 @@ How Solana is used:
 - Money is recognised by its mint address on Solana (wrapped SOL, USDC, USDT), never by name, and a
   symbol that reads as a well-known Solana token's, with a different mint, is flagged.
 
-New since 1 December 2026: the whole Solana sell check, built from 9 December on top of the NEAR
-checks, the Index and the vault that came before it.
+### What is new since 1 December 2026
+
+The whole Solana sell check, built from 9 December. The NEAR checks, the Index and the vault came
+before it.
 
 - **The free route.** `GET /v1/demo/sell/{mint}`, with its own 30 checks a day.
 - **The rules and the CoinGecko reader.** [`apps/api/src/sell`](apps/api/src/sell), with tests in
