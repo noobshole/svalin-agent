@@ -32,8 +32,8 @@ export default function SellCheckDocsPage() {
           token spells a well-known token’s symbol with look-alike letters.
         </li>
         <li>
-          Caution means the sale would lose more than 5%, the issuer keeps a power that can stop or tax a sale, nobody sold the token in the last day, or
-          listings show far more liquidity than the money that is really there.
+          Caution means the sale would lose more than 5%, the issuer keeps a power that can stop or tax a sale, nobody sold the token in the last day, most
+          of the sale depends on another token, or listings show far more liquidity than the money that is really there.
         </li>
         <li>Allow means none of these was found.</li>
       </ul>
@@ -48,6 +48,14 @@ export default function SellCheckDocsPage() {
         A pool counts when it is at least a day old and someone traded in it in the last 24 hours. Money in a fresh pool is the cheapest kind to fake, and
         money nobody can reach is no help to a seller. The counted money is treated as one pool, by the same formula as{" "}
         <Link href="/docs/svalin-index">exit prices</Link> on NEAR, so a sale of <em>s</em> against money <em>B</em> fetches <em>s·B/(B+s)</em>.
+      </p>
+      <p>
+        Many new tokens trade against another token, such as WBTC or a tokenised share, and not against SOL. The check then reads that other token’s own pools
+        by the same rules, and counts what it would sell for. It follows one token and no further. A pool full of a worthless token still counts as nothing,
+        whatever it lists.
+      </p>
+      <p>
+        A token whose pools are all under a day old is blocked. The answer says what a sale would fetch from them now, and why that can change in a moment.
       </p>
 
       <h2 id="issuer">What the issuer can do</h2>
@@ -75,15 +83,17 @@ export default function SellCheckDocsPage() {
         <a href="https://www.coingecko.com/en/api" rel="noreferrer" target="_blank">
           CoinGecko API
         </a>
-        . Pools are read at most a minute before the answer, and every answer carries the time they were read and the Solana slot its mint was read at.
+        . Pools are read at most two minutes before the answer, and every answer carries the time they were read and the Solana slot its mint was read at.
       </p>
 
       <h2 id="limits">What it cannot see</h2>
       <ul>
         <li>
-          It reads the 20 busiest pools listed for a token and treats concentrated pools as simple ones. Both make it cautious. Checked against live swap routes,
-          it put the loss higher than the routes did for every sale tried, close for thin tokens and well above for deep ones.
+          It reads the 20 busiest pools listed for a token, treats concentrated pools as simple ones, and leaves out the pools’ own trading fees. Compared with
+          live swap routes on 13 December 2026, a $1,000 sale came within 5% of the route for all 36 trending tokens it counted money for, and within 2% for 27 of
+          them. Larger sales can be further off.
         </li>
+        <li>A token that can only be sold through two others counts as having no money.</li>
         <li>A pool’s trades in the last day show that someone could trade in it, not that every seller can.</li>
         <li>It does not know who holds the rest of the supply, or whether a large holder would sell first.</li>
         <li>It is facts about selling, not advice to buy or sell.</li>

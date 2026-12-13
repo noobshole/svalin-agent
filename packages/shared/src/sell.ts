@@ -4,7 +4,7 @@ import { z } from "zod";
  * The Solana sell check answers "if I sell this token now, what would I really get, and can the
  * issuer stop me?". It is live, not an edition, so it is versioned on its own.
  */
-export const SOLANA_SELL_VERSION = "2026-12.2";
+export const SOLANA_SELL_VERSION = "2026-12.3";
 
 /** Money a Solana token can be sold for, by mint address, never by name: wrapped SOL, USDC and USDT. */
 export const SOLANA_SELL_MONEY = {
@@ -23,7 +23,12 @@ export const sellPoolSchema = z.object({
   pair: z.string(),
   /** The money on the other side, when it is SOL, USDC or USDT; null for a pool paired with another token. */
   money: sellMoneySchema.nullable(),
-  /** That money, in USD: what a seller can actually take out of this pool. */
+  /**
+   * Set when the other token is not money itself but sells for it, as WBTC does: a sale goes through
+   * that token first. Its symbol is null when it copies a well-known token's.
+   */
+  via: z.object({ mint: z.string(), symbol: z.string().nullable() }).optional(),
+  /** What a seller can actually take out of this pool, in USD: its SOL, USDC or USDT, or what its other token sells for. */
   realMoneyUsd: z.number().nonnegative(),
   /** The pool's liquidity as listings show it: both sides, the token's side at its own quoted price. */
   shownUsd: z.number().nonnegative(),
@@ -32,7 +37,7 @@ export const sellPoolSchema = z.object({
   /** Swaps in the last 24 hours that sold this token into the pool. */
   sells24h: z.number().int().nonnegative(),
   counted: z.boolean(),
-  /** Why its money is left out: no SOL, USDC or USDT in it, under a day old, or nobody traded in it for 24 hours. */
+  /** Why it is left out: no SOL, USDC or USDT in it or found behind its other token, under a day old, or no trades for 24 hours. */
   leftOut: z.enum(["no-money", "newer-than-a-day", "no-trades-in-24h"]).optional(),
   /**
    * CoinGecko's list left this pool out on this read, but listed it for this token within the last
@@ -95,7 +100,7 @@ export const solanaSellCheckSchema = z.object({
   /** The sale the verdict judges: $1,000, or the caller's own ?amountUsd=. */
   judgedSaleUsd: z.number().positive(),
   reasons: z.array(sellReasonSchema),
-  /** SOL, USDC and USDT in the counted pools, in USD: all a seller could take out. */
+  /** SOL, USDC and USDT the counted pools lead to, directly or through one other token, in USD: all a seller could take out. */
   realMoneyUsd: z.number().nonnegative(),
   /** Liquidity as listings show it, summed over every pool listed. */
   shownLiquidityUsd: z.number().nonnegative(),

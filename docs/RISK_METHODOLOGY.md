@@ -359,7 +359,7 @@ in its reasons. The paid check does.
 
 ## Solana sell check
 
-`GET /v1/demo/sell/{mint}` (version `2026-12.2`, `apps/api/src/sell/`) answers one question about a
+`GET /v1/demo/sell/{mint}` (version `2026-12.3`, `apps/api/src/sell/`) answers one question about a
 Solana token: if I sell it now, what would I really get, and can anyone stop me? It is free, with
 its own daily allowance (30 per visitor) apart from the other free calls. The rules are one pure
 function (`engine.ts`). Two readers gather its inputs, each answer carries the time and the Solana
@@ -368,7 +368,8 @@ slot they were read at, and the readings are reused for one minute.
 **Inputs.** The token's mint account, read from Solana (`getAccountInfo`, through Helius in
 production). The first 20 pools CoinGecko's on-chain API lists for the token, the busiest first,
 with each pool's 24-hour buys and sells and its listed liquidity. Both sides' token
-balances, read for the pools paired with money only (`include_composition`). CoinGecko's list now
+balances (`include_composition`), read for the pools paired with money and for those paired with
+another token that list at least $1,000 and traded that day. CoinGecko's list now
 and then leaves a pool out for a while (on 9 December 2026 a fake USDT's biggest pool, for about 80
 minutes), so a pool the list gave for the token within the last hour is read again by its address,
 in the same balance call (at most 10, the most recently listed), and marked `remembered`. The
@@ -386,9 +387,23 @@ of a token against $5 can list billions. Only real money is counted, in pools th
 | Pool | Counted |
 | --- | --- |
 | Paired with SOL, USDC or USDT, with a balance read | yes, unless one of the rows below |
-| Paired with another token | no (`no-money`) |
+| Paired with another token that itself sells for money (below) | yes, for what that token would fetch, unless one of the rows below |
+| Paired with any other token | no (`no-money`) |
 | Less than 24 hours old, or of unknown age | no (`newer-than-a-day`), the same 24-hour hold as the Index |
 | No trades at all in the last 24 hours | no (`no-trades-in-24h`): money nobody can reach is not money a seller can count on |
+
+**Through another token.** Many new tokens trade against another token rather than SOL: on 13 December
+2026 XMAS had 38,617 sales in a day against a tokenised Amazon share and almost none against money. So
+the two other tokens a token trades against most are read as well, with their own mint and pools, by
+the same rules, and no further than that one step. A pool holding R dollars of the other token,
+which itself has real money B, counts as R·B/(R+B), because two constant-product sales in a row are
+exactly one with that depth. That is always less than both, so neither a worthless token listed for
+billions nor a few dollars of a good one adds more than it is worth. Several pools leading to the
+same token share its money once. A token that is paused, taxed, non-transferable, frozen by default
+or run by a transfer hook is not followed, and neither is one whose pools could add less than 5% to
+the money already counted. A pool counted this way carries `via`. A token on the way is read at most
+a minute earlier. If it cannot be read and the $1,000 sale needs it, the check fails rather than
+understate the sale; a token with enough money of its own is answered without it.
 
 The counted pools' real money B is treated as one constant-product pool, by the same formula as
 the NEAR exit prices: a sale of s fetches s·B/(B+s). A transfer fee f (below) is taken off first:
@@ -418,8 +433,9 @@ imitates that one.
 | A plain copy of a known token's symbol, with a different mint | caution |
 | A freeze authority, a permanent delegate, a pause authority, a transfer hook, a transfer fee, accounts frozen by default, or a mint authority | caution each |
 | A configured transfer hook or fee that is switched off, while its authority remains | caution |
+| Most of the judged sale goes through another token, and without it the sale would keep under 95% | caution |
 | Nobody sold into the counted pools in the last 24 hours | caution |
-| More real money in uncounted pools (idle, or under a day old) than in counted ones, and at least $1,000 | caution |
+| More real money in uncounted pools (idle, or under a day old) than in counted ones, and at least $1,000 | caution; for new pools it also says what the judged sale would fetch from them now |
 | Listed liquidity at least 10 times the real money, and at least $10,000 | caution |
 | Otherwise | allow |
 
@@ -440,10 +456,13 @@ in a day, and which a real route sold for less than a cent on 3 December (block)
   liquidity can fill a small sale better and a large one worse than that, and a token that also
   trades on other chains or exchanges could fetch more there.
 - The Solana sell check sees the 20 busiest pools CoinGecko lists for a token, and treats
-  concentrated-liquidity pools (Orca, Raydium CLMM, Meteora DLMM) as constant-product ones. Both
-  make it cautious: checked against live swap routes on 9 December 2026, it put the loss higher
-  than the routes did for every sale tried, close for thin tokens and well above for deep ones such
-  as JUP and PYUSD. A pool's trades in the last 24 hours show that someone could trade in it, not
+  concentrated-liquidity pools (Orca, Raydium CLMM, Meteora DLMM) as constant-product ones, which
+  puts the loss too high for large sales of deep tokens. The pools' own trading fees are not taken
+  off, which puts it a little too low for the rest. On 13 December 2026 it was compared with live
+  swap routes on the 44 tokens in CoinGecko's trending Solana pools: of the 36 with money counted,
+  every $1,000 sale came within 5% of the route, and 27 within 2%. The other 8 had only pools under
+  a day old. It follows one other token and no more, so a token sold through two counts nothing. A
+  pool's trades in the last 24 hours show that someone could trade in it, not
   that every seller can. It does not know who holds the rest of the supply, or whether a large
   holder would sell first.
 - Positions inside DeFi protocols (LP tokens, lending deposits, perps) are only seen if they are
@@ -474,4 +493,5 @@ in a day, and which a real route sold for less than a cent on 3 December (block)
   since 2026-10.1. The payee check is versioned apart: 2026-10.2
   added look-alike NEAR names, 2026-10.3 look-alikes of well-known NEAR accounts, and 2026-12.1
   counts the USDC payments a barely used Solana wallet received. The Solana sell check is versioned
-  apart too: 2026-12.2 keeps reading a pool CoinGecko listed for the token in the last hour.
+  apart too: 2026-12.2 keeps reading a pool CoinGecko listed for the token in the last hour, and 2026-12.3
+  counts pools paired with another token that sells for money.
