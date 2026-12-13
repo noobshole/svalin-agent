@@ -167,6 +167,27 @@ describe("Solana history", () => {
     expect(calls.filter((method) => method === "getTransaction")).toHaveLength(1);
   });
 
+  it("never calls a busy trading pool, the burn address or a program's address a good payee (13 Dec 2026)", async () => {
+    // Each has at least 1,000 transactions, which read as "nothing unusual" before.
+    const check = async (address: string, owner: string | null) => {
+      const source = new HeliusPortfolioSource("https://rpc.example", (async (_url, init) => {
+        const { method } = JSON.parse(String(init?.body));
+        if (method === "getAccountInfo") return Response.json({ result: { value: owner === null ? null : { owner, executable: false, space: 301 } } });
+        return Response.json({ result: Array.from({ length: 1000 }, (_, i) => ({ signature: `s${i}`, blockTime: 1_700_000_000 })) });
+      }) as typeof fetch);
+      const result = assessRecipient(await source.inspectRecipient(address, null), null);
+      return [result.verdict, result.kind, result.reasons[0]!.code];
+    };
+    const SYSTEM = "11111111111111111111111111111111";
+    const POOL = "CmNhLREBrAe4h5AjXqmq9uYgX4nAcoGwiwA9GSdLpuL6"; // XMAS / AMZNx on PumpSwap
+    expect(await check(POOL, "pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA")).toEqual(["block", "pool", "pool-address"]);
+    expect(await check("1nc1nerator11111111111111111111111111111111", null)).toEqual(["block", "burn", "burn-address"]);
+    expect(await check(POOL, "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf")).toEqual(["caution", "contract", "contract-account"]);
+    // Off the curve and owned by the System program, as a multisig's vault is: a program moves it, never a key.
+    expect(await check(POOL, SYSTEM)).toEqual(["caution", "contract", "contract-account"]);
+    expect(await check("9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM", SYSTEM)).toEqual(["allow", "wallet", "established"]);
+  });
+
   it("counts the USDC payments of a seller whose own address is barely used", async () => {
     const seller = (own: number, paid: number) => {
       const asked: string[] = [];

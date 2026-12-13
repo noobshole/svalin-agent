@@ -18,6 +18,9 @@ import {
 import { imitatedToken, symbolSkeleton } from "../src/sell/imitation.js";
 import { base58Bytes, mintFacts, type ParsedMintAccount } from "../src/sell/mint.js";
 import { PoolMemory, REMEMBERED_PER_ANSWER, SolanaSellChecker, THROUGH_TOKENS } from "../src/sell/sell-check.js";
+import { HeliusPortfolioSource } from "../src/sources/helius-source.js";
+import { address, getAddressEncoder } from "@solana/kit";
+import type { VaultReader } from "../src/sell/vaults.js";
 import fakeMulti from "./fixtures/sell/fake-usdt-multi.json" with { type: "json" };
 import fakePools from "./fixtures/sell/fake-usdt-pools.json" with { type: "json" };
 import jupMint from "./fixtures/sell/jup-mint.json" with { type: "json" };
@@ -30,6 +33,7 @@ const USDT = "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB";
 const JUP = "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN";
 const FAKE_USDT = "8dusxw3ypZFFQ8Cv5eSY7QqrcyN3JtyEeeQKS5y3DzFv";
 const TOKEN = "FB2Fqm9GYvYi8FPfDMQ95NzRTGuuJxdH6a5fpT9oUvsw";
+const noVaults: VaultReader["readVaults"] = async () => new Map();
 const NOW = Date.parse("2026-12-09T10:00:00Z");
 const DAY = 24 * 60 * 60 * 1000;
 const PRICES: Record<SellMoney, number> = { SOL: 60, USDC: 1, USDT: 1 };
@@ -321,14 +325,90 @@ describe("pools under a day old", () => {
   });
 });
 
+describe("holding listings against Solana", () => {
+  it("does not count money that has left a pool its listing still shows (CHONKS, 13 Dec 2026)", () => {
+    // 319 SOL on the listing, 0.00000123 in the vault, and thousands of trades that day.
+    const drained = pool({ buys24h: 1_900, sells24h: 1_200, held: { [SOL]: 0.00000123, [TOKEN]: 9e8 } }, 319.4);
+    const result = assessSale(inputs([drained]));
+    expect(result.verdict).toBe("block");
+    expect(result.realMoneyUsd).toBe(0);
+    expect(result.exit.quotes[0]!.fetchesUsd).toBe(0);
+    expect(result.pools[0]).toMatchObject({ counted: false, leftOut: "emptied", goneUsd: 19_164 });
+    expect(codes(result)).toEqual(["no-real-money", "emptied-pool", "shown-vs-real"]);
+    // The listing alone would have called it sellable.
+    expect(assessSale(inputs([{ ...drained, held: undefined }])).verdict).toBe("allow");
+    // Under a day old, it must not say what a sale would fetch now either.
+    expect(codes(assessSale(inputs([{ ...drained, createdAt: new Date(NOW - DAY / 2).toISOString() }])))).not.toContain("new-pools");
+  });
+
+  it("counts the lower of the listing and the vault, and only the listing when the vault cannot be read", () => {
+    const money = (held: PoolSnapshot["held"]) => assessSale(inputs([pool({ held })])).realMoneyUsd;
+    expect(money({ [SOL]: 990 })).toBe(59_400);
+    // A vault also keeps fees that belong to others.
+    expect(money({ [SOL]: 1_400 })).toBe(60_000);
+    expect(money(undefined)).toBe(60_000);
+    expect(money({})).toBe(60_000);
+    // The pool no longer exists.
+    expect(money(null)).toBe(0);
+  });
+
+  it("stays quiet about an emptied pool when the token has more money elsewhere", () => {
+    const result = assessSale(inputs([pool(), pool({ held: { [SOL]: 0 } }, 100)]));
+    expect(result.verdict).toBe("allow");
+    expect(result.realMoneyUsd).toBe(60_000);
+  });
+
+  it("reads each pool's vaults from its account: by the program's layout, a pump.fun curve's own SOL, a closed pool", async () => {
+    const bytes = (text: string) => getAddressEncoder().encode(address(text));
+    const VAULTS = [JUP, USDT] as const;
+    // A PumpSwap pool names its vaults at bytes 139 and 171.
+    const head = new Uint8Array(301);
+    head.set(bytes(VAULTS[0]), 139);
+    head.set(bytes(VAULTS[1]), 171);
+    const account = (owner: string, data: Uint8Array, lamports = 1) => ({ owner, lamports, data: [Buffer.from(data).toString("base64"), "base64"] });
+    const vault = (mint: string, amount: string) => ({ data: { parsed: { type: "account", info: { mint, tokenAmount: { uiAmountString: amount } } } } });
+    const asked: string[][] = [];
+    const source = new HeliusPortfolioSource("https://rpc.example", (async (_url, init) => {
+      const { params } = JSON.parse(String(init?.body));
+      asked.push(params[0]);
+      const value =
+        params[1].encoding === "base64"
+          ? [
+              account("pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA", head),
+              account("6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P", new Uint8Array(150), 6_112_000_000),
+              null,
+              account("SomeOtherProgram", new Uint8Array(400)),
+            ]
+          : [vault(TOKEN, "12.5"), vault(SOL, "3")];
+      return Response.json({ result: { value } });
+    }) as typeof fetch);
+    const held = await source.readVaults(["swap", "curve", "closed", "unknown"]);
+    expect([...held]).toEqual([["curve", { [SOL]: 6.112 }], ["closed", null], ["swap", { [TOKEN]: 12.5, [SOL]: 3 }]]);
+    expect(asked).toEqual([["swap", "curve", "closed", "unknown"], [...VAULTS]]);
+  });
+
+  it("fails rather than pair balances with the wrong pools when an answer is short", async () => {
+    const source = new HeliusPortfolioSource("https://rpc.example", (async () => Response.json({ result: { value: [null] } })) as typeof fetch);
+    await expect(source.readVaults(["a", "b"])).rejects.toMatchObject({ status: 502 });
+  });
+});
+
 describe("following a pool's other token", () => {
+  it("holds the other token's balance against Solana too", async () => {
+    const own = against(A, 900);
+    const { checker } = setup({ [TOKEN]: [own], [A]: backed(A) }, undefined, undefined, async (pools) => new Map(pools.includes(own.address) ? [[own.address, { [A]: 0 }]] : []));
+    const result = assessSale(await checker.read(TOKEN));
+    expect(result.verdict).toBe("block");
+    expect(result.pools[0]).toMatchObject({ counted: false, leftOut: "emptied" });
+  });
+
   const A = "AAAA111111111111111111111111111111111111111";
   const B = "BBBB111111111111111111111111111111111111111";
   const C = "CCCC111111111111111111111111111111111111111";
   const plain = { slot: 1, account: jupMint.result.value as ParsedMintAccount };
 
   /** A reader over a fixed map of pools, which records every token asked for. */
-  function setup(lists: Record<string, PoolSnapshot[]>, readMint: (mint: string) => Promise<typeof plain> = async () => plain, clock = () => NOW) {
+  function setup(lists: Record<string, PoolSnapshot[]>, readMint: (mint: string) => Promise<typeof plain> = async () => plain, clock = () => NOW, readVaults: VaultReader["readVaults"] = noVaults) {
     const asked: string[] = [];
     const reader = {
       tokenPools: async (mint: string) => {
@@ -338,7 +418,7 @@ describe("following a pool's other token", () => {
       readPools: async (addresses: string[]) => new Map(Object.values(lists).flat().filter((entry) => addresses.includes(entry.address)).map((entry) => [entry.address, entry])),
       moneyPrices: async () => PRICES,
     };
-    return { asked, checker: new SolanaSellChecker(reader, { readMint }, clock) };
+    return { asked, checker: new SolanaSellChecker(reader, { readMint, readVaults }, clock) };
   }
   const against = (mint: string, trades: number, listed = 90_000) => pool({ quoteMint: mint, quoteBalance: listed / 2, reserveUsd: listed, buys24h: 0, sells24h: trades });
   const backed = (mint: string) => [pool({ baseMint: mint, tokenPriceUsd: 1 }, 5_000)];
@@ -527,7 +607,7 @@ function coingeckoFetch(calls: string[] = []) {
 }
 
 describe("sell check on the fake USDT captured on 9 Dec 2026", () => {
-  const plainReader = { readMint: async () => ({ slot: 479_237_627, account: jupMint.result.value as ParsedMintAccount }) };
+  const plainReader = { readVaults: noVaults, readMint: async () => ({ slot: 479_237_627, account: jupMint.result.value as ParsedMintAccount }) };
 
   it("sees $6 of real money behind $12 billion of listed liquidity, and that it is not USDT", async () => {
     const calls: string[] = [];
@@ -579,7 +659,7 @@ describe("sell check on the fake USDT captured on 9 Dec 2026", () => {
 
   it("reads the mint before spending a CoinGecko call", async () => {
     const fetchImpl = coingeckoFetch();
-    const wallet = { readMint: async () => ({ slot: 1, account: null }) };
+    const wallet = { readVaults: noVaults, readMint: async () => ({ slot: 1, account: null }) };
     await expect(new SolanaSellChecker(new CoinGeckoPools(undefined, fetchImpl as typeof fetch), wallet).read(TOKEN)).rejects.toMatchObject({
       status: 400,
       code: "not_a_token",
@@ -591,7 +671,7 @@ describe("sell check on the fake USDT captured on 9 Dec 2026", () => {
 describe("steady answers when CoinGecko's list leaves a pool out", () => {
   const BIG = "A8XJN91vJCSMcEqoNXT5UmiupLV1BSTCQwZi5JAmm6ZF";
   const MINUTE = 60_000;
-  const plainReader = { readMint: async () => ({ slot: 479_237_627, account: jupMint.result.value as ParsedMintAccount }) };
+  const plainReader = { readVaults: noVaults, readMint: async () => ({ slot: 479_237_627, account: jupMint.result.value as ParsedMintAccount }) };
   /** The multi-pool call as CoinGecko really answers it: each pool's sides, prices and trades, plus balances, but no token_price_usd. */
   const fullMulti = {
     data: fakeMulti.data.map((balances) => {

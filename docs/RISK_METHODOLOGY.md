@@ -320,20 +320,21 @@ only v2 sees waits its 24 hours.
 
 ## Payee check: allow, caution or block
 
-`GET /v1/check/{address}` (version `2026-12.1`, `apps/api/src/risk/check.ts`) answers a different
+`GET /v1/check/{address}` (version `2026-12.2`, `apps/api/src/risk/check.ts`) answers a different
 question from the risk report: not how a wallet is spread, but whether to send it money. It is
 deterministic: data sources gather the signals, and one pure function judges them.
 
 | Signal | Verdict |
 | --- | --- |
 | A token contract, a Solana program or token account, or a NEAR named account that does not exist | block |
+| A Solana trading pool (an account owned by one of the 15 pool programs in `SOLANA_POOL_PROGRAMS`, read from the pools CoinGecko listed on 13 December 2026), or Solana's burn address | block |
 | Looks like an address the payer paid recently: the same first and last four characters but a different address (addresses of 32 characters or more) | block |
 | A NEAR name that reads like one the payer paid recently: the same once 0/o, 1/l, 5/s, rn/m and vv/w are folded and dashes, underscores and dots dropped (binance-hot.near and binancehot.near) | block |
 | A NEAR name one letter away from one the payer paid recently, after the same folding, when both names are 8 characters or more before their top-level suffix | caution |
 | A NEAR name that reads like a well-known NEAR account (the registry's named tokens plus protocol, bridge and DAO contracts, `NEAR_WELL_KNOWN_ACCOUNTS`), by the same folding; no payer history needed, so the free check has it too | block |
 | A NEAR name one letter away from a well-known account, by the same rule as above | caution |
 | Never used | caution |
-| A NEAR account running a contract (a DAO or an app) | caution |
+| A NEAR account running a contract (a DAO or an app), or a Solana address a program controls: one that another program owns, or one off the ed25519 curve, for which no key can exist (a multisig or an app) | caution |
 | Less than 7 days old, or fewer than 5 transactions | caution |
 | A first payment of $100 or more (needs `payer` and `amountUsd`) | caution |
 | The recipient's history, or the payer's recent payments, could not be read | caution |
@@ -375,8 +376,19 @@ minutes), so a pool the list gave for the token within the last hour is read aga
 in the same balance call (at most 10, the most recently listed), and marked `remembered`. The
 memory is kept by each running copy of the
 API, so a copy that has just started has none. One USD price each for SOL, USDC and USDT, read
-once per answer and reused for a minute. The CoinGecko reader (`coingecko.ts`) is the only part
+once per answer and reused for a minute. What those pools' own vaults hold, read from Solana
+(`getMultipleAccounts`, `vaults.ts`). The CoinGecko reader (`coingecko.ts`) is the only part
 that knows CoinGecko's formats, so a reader of pools straight from Solana can replace it.
+
+**Listings held against Solana.** A listing can go on showing money after it has left. On 13 December
+2026, of 528 pools compared, 6 listed $12,000 to $18,500 of SOL each while their vaults held less
+than a cent. So for each pool the lower of the listed balance and the vault's counts; the vault can
+also be higher, because it keeps fees that belong to others. A pool holding under a tenth of what it
+lists is `emptied` and not counted, and a pool that no longer exists holds nothing. The vaults of 13
+pool programs are read by their place in the pool's account, and a pump.fun curve by its own SOL
+(`SOLANA_POOL_PROGRAMS`). HumidiFi's accounts, and any program not in that list, do not say where
+their vaults are, so those pools count by their listing alone. If Solana cannot be read, the check
+fails rather than answer from the listing.
 
 **Real money.** Money is wrapped SOL, USDC or USDT, recognised by mint address
 (`SOLANA_SELL_MONEY`), never by name. A pool's real money is the money side's balance times that
@@ -388,6 +400,7 @@ of a token against $5 can list billions. Only real money is counted, in pools th
 | --- | --- |
 | Paired with SOL, USDC or USDT, with a balance read | yes, unless one of the rows below |
 | Paired with another token that itself sells for money (below) | yes, for what that token would fetch, unless one of the rows below |
+| Holding under a tenth of what it lists | no (`emptied`) |
 | Paired with any other token | no (`no-money`) |
 | Less than 24 hours old, or of unknown age | no (`newer-than-a-day`), the same 24-hour hold as the Index |
 | No trades at all in the last 24 hours | no (`no-trades-in-24h`): money nobody can reach is not money a seller can count on |
@@ -436,6 +449,7 @@ imitates that one.
 | Most of the judged sale goes through another token, and without it the sale would keep under 95% | caution |
 | Nobody sold into the counted pools in the last 24 hours | caution |
 | More real money in uncounted pools (idle, or under a day old) than in counted ones, and at least $1,000 | caution; for new pools it also says what the judged sale would fetch from them now |
+| Emptied pools still list more SOL, USDC and USDT than the counted ones hold, and at least $1,000 | caution |
 | Listed liquidity at least 10 times the real money, and at least $10,000 | caution |
 | Otherwise | allow |
 
@@ -491,7 +505,8 @@ in a day, and which a real route sold for less than a cent on 3 December (block)
   score, and 2026-10.8 the `hidden-instructions` finding, also outside it. 2026-11.1 weights each
   long-tail NEAR token by its liquidity grade; the other weights and the thresholds are unchanged
   since 2026-10.1. The payee check is versioned apart: 2026-10.2
-  added look-alike NEAR names, 2026-10.3 look-alikes of well-known NEAR accounts, and 2026-12.1
-  counts the USDC payments a barely used Solana wallet received. The Solana sell check is versioned
+  added look-alike NEAR names, 2026-10.3 look-alikes of well-known NEAR accounts, 2026-12.1
+  counts the USDC payments a barely used Solana wallet received, and 2026-12.2 blocks Solana trading
+  pools and the burn address, and cautions on addresses a program controls. The Solana sell check is versioned
   apart too: 2026-12.2 keeps reading a pool CoinGecko listed for the token in the last hour, and 2026-12.3
   counts pools paired with another token that sells for money.

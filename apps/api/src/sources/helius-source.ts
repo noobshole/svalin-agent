@@ -1,11 +1,13 @@
-import { SOL_NATIVE_MINT, categoriseToken, lookupToken, x402Networks } from "@svalin-agent/chain-config";
-import { FEW_TRANSACTIONS, portfolioOverviewSchema, type ChainFamily, type PortfolioOverview, type RecipientKind } from "@svalin-agent/shared";
+import { address as solanaAddress, isOffCurveAddress } from "@solana/kit";
+import { SOLANA_POOL_PROGRAMS, SOL_NATIVE_MINT, categoriseToken, lookupToken, x402Networks } from "@svalin-agent/chain-config";
+import { FEW_TRANSACTIONS, portfolioOverviewSchema, SOLANA_BURN_ADDRESS, SOLANA_SYSTEM_PROGRAM, type ChainFamily, type PortfolioOverview, type RecipientKind } from "@svalin-agent/shared";
 
 import { ApiError, tokenAddressError } from "../lib/errors.js";
 import { callFetch } from "../lib/fetch.js";
 import { HIDDEN_NAME, onChainLabel } from "../lib/text.js";
 import type { RecipientSignals } from "../risk/check.js";
 import type { ParsedMintAccount } from "../sell/mint.js";
+import { nativeHoldings, POOL_HEAD_BYTES, vaultAddresses, vaultHoldings, type PoolAccount, type PoolHoldings, type VaultAccount } from "../sell/vaults.js";
 import { finaliseAssets, formatUnits, type PortfolioSource } from "./portfolio-source.js";
 
 /** The subset of the Helius DAS `getAssetsByOwner` response Svalin relies on. */
@@ -37,7 +39,8 @@ export type HeliusAsset = {
 /** The parts of `getAccountInfo` that tell a wallet from a token or a program. */
 export type SolanaAccountInfo = { owner: string; executable: boolean; space?: number; data?: [string, string] };
 
-export type SolanaAccountKind = "wallet" | "mint" | "token-account" | "program";
+/** `app-account` is an account some other program owns: a multisig's settings, a stake account, an app's data. */
+export type SolanaAccountKind = "wallet" | "mint" | "token-account" | "program" | "pool" | "app-account";
 
 const PAGE_LIMIT = 1000;
 const MAX_PAGES = 3;
@@ -49,6 +52,8 @@ const MINT_SIZE = 82;
 const ACCOUNT_TYPE_OFFSET = 165;
 /** Signatures read for a recipient's age and activity; reaching the cap means "at least this many". */
 const SIGNATURE_CAP = 1000;
+/** The most accounts Solana's getMultipleAccounts reads in one call. */
+const ACCOUNTS_PER_CALL = 100;
 /** The payer's recent transactions read for the look-alike and first-payment checks. */
 const PAYER_HISTORY = 15;
 /** The newest Solana transaction version Svalin parses; older RPC defaults refuse version 1. */
@@ -90,6 +95,9 @@ export class HeliusPortfolioSource implements PortfolioSource {
     if (kind === "program") {
       throw new ApiError(422, "not_a_wallet", "This is a program, not a wallet.", "Svalin scores wallets. Send a wallet address instead.");
     }
+    if (kind === "pool") {
+      throw new ApiError(422, "not_a_wallet", "This is a trading pool, not a wallet.", "To check the token it trades, send the token's own address.");
+    }
 
     const pages = [await firstPage];
     for (let page = 2; page <= MAX_PAGES && (pages[pages.length - 1].result?.items?.length ?? 0) >= PAGE_LIMIT; page += 1) {
@@ -111,15 +119,18 @@ export class HeliusPortfolioSource implements PortfolioSource {
 
     const info = account.value ?? null;
     const classified = classifySolanaAccount(info);
-    let kind: RecipientKind = classified === "mint" ? "token" : classified;
-    if (kind === "wallet" && !info && signatures.length === 0) kind = "unused";
+    let kind: RecipientKind = classified === "mint" ? "token" : classified === "app-account" ? "contract" : classified;
+    if (recipient === SOLANA_BURN_ADDRESS) kind = "burn";
+    else if (kind === "wallet" && !info && signatures.length === 0) kind = "unused";
+    // No key can exist for an address off the curve, so only a program can ever move what it holds.
+    else if (kind === "wallet" && isOffCurveAddress(solanaAddress(recipient))) kind = "contract";
 
     // Under the cap, the oldest signature is the address's first activity.
     const times = signatures.map((entry) => entry.blockTime).filter((time): time is number => typeof time === "number");
     const complete = signatures.length < SIGNATURE_CAP;
     // USDC arrives in the wallet's token account without naming the wallet, so a seller paid hundreds
     // of times can look barely used. That account is read only when the wallet's own count is low.
-    const usdc = kind === "wallet" && signatures.length < FEW_TRANSACTIONS ? await this.usdcSignatures(recipient) : [];
+    const usdc = (kind === "wallet" || kind === "contract") && signatures.length < FEW_TRANSACTIONS ? await this.usdcSignatures(recipient) : [];
     return {
       chain: "solana",
       recipient,
@@ -176,6 +187,40 @@ export class HeliusPortfolioSource implements PortfolioSource {
       { encoding: "jsonParsed", commitment: "confirmed" },
     ]);
     return { slot: Number(result.context?.slot ?? 0), account: result.value ?? null };
+  }
+
+  /** What each pool's own vaults hold (the sell check's view of a pool), in two calls for up to 50 pools. */
+  async readVaults(pools: string[]): Promise<Map<string, PoolHoldings | null>> {
+    const held = new Map<string, PoolHoldings | null>();
+    const accounts = await this.readAccounts<PoolAccount>(pools, { encoding: "base64", dataSlice: { offset: 0, length: POOL_HEAD_BYTES } });
+    const toRead: { pool: string; vaults: [string, string] }[] = [];
+    accounts.forEach((account, index) => {
+      const pool = pools[index]!;
+      if (!account) {
+        held.set(pool, null);
+        return;
+      }
+      const native = nativeHoldings(account);
+      const vaults = vaultAddresses(account);
+      if (native) held.set(pool, native);
+      else if (vaults) toRead.push({ pool, vaults });
+    });
+    const vaults = await this.readAccounts<VaultAccount>(toRead.flatMap((entry) => entry.vaults), { encoding: "jsonParsed" });
+    toRead.forEach(({ pool }, index) => held.set(pool, vaultHoldings(vaults.slice(index * 2, index * 2 + 2))));
+    return held;
+  }
+
+  /** Accounts in the order asked for, null for one that does not exist. Solana reads at most 100 in a call. */
+  private async readAccounts<T>(addresses: string[], options: object): Promise<(T | null)[]> {
+    const accounts: (T | null)[] = [];
+    for (let start = 0; start < addresses.length; start += ACCOUNTS_PER_CALL) {
+      const batch = addresses.slice(start, start + ACCOUNTS_PER_CALL);
+      const { value } = await this.rpc<{ value?: (T | null)[] }>("getMultipleAccounts", [batch, { ...options, commitment: "confirmed" }]);
+      // A short answer would pair balances with the wrong pools.
+      if (value?.length !== batch.length) throw new ApiError(502, "upstream_error", "Solana data provider gave an incomplete answer. Retry shortly.");
+      accounts.push(...value);
+    }
+    return accounts;
   }
 
   /** A JSON-RPC call. A rate-limited call is retried twice after a short wait before giving up. */
@@ -277,13 +322,16 @@ export class HeliusPortfolioSource implements PortfolioSource {
 }
 
 /**
- * Pure, exported for tests. A missing account is an unused wallet, and an account owned by any
- * program other than the token programs (a vault, a multisig) is scored as a wallet.
+ * Pure, exported for tests. Every wallet belongs to the System program, and a missing account is an
+ * unused one. An account some other program owns is a trading pool, or that program's own account:
+ * a report still scores the second as a wallet, and the payee check cautions on it.
  */
 export function classifySolanaAccount(account: SolanaAccountInfo | null | undefined): SolanaAccountKind {
   if (!account) return "wallet";
   if (account.executable) return "program";
-  if (!TOKEN_PROGRAMS.has(account.owner)) return "wallet";
+  if (account.owner === SOLANA_SYSTEM_PROGRAM) return "wallet";
+  if (Object.hasOwn(SOLANA_POOL_PROGRAMS, account.owner)) return "pool";
+  if (!TOKEN_PROGRAMS.has(account.owner)) return "app-account";
   const typeByte = account.data?.[0] ? atob(account.data[0]).charCodeAt(0) : undefined;
   return account.space === MINT_SIZE || typeByte === 1 ? "mint" : "token-account";
 }

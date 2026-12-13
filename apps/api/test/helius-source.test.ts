@@ -86,6 +86,11 @@ describe("Helius mapping", () => {
     expect(classifySolanaAccount({ owner: TOKEN_2022, executable: false, space: 866, data: ["AQ==", "base64"] })).toBe("mint");
     expect(classifySolanaAccount({ owner: TOKEN_2022, executable: false, space: 300, data: ["Ag==", "base64"] })).toBe("token-account");
     expect(classifySolanaAccount({ owner: "BPFLoaderUpgradeab1e11111111111111111111111", executable: true, space: 36 })).toBe("program");
+    // A PumpSwap pool, and a multisig's settings account: neither is a wallet.
+    expect(classifySolanaAccount({ owner: "pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA", executable: false, space: 301 })).toBe("pool");
+    expect(classifySolanaAccount({ owner: "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf", executable: false, space: 400 })).toBe("app-account");
+    // A name every object has is not a pool program.
+    expect(classifySolanaAccount({ owner: "constructor", executable: false, space: 0 })).toBe("app-account");
   });
 
   it("answers a token mint with 422 instead of scoring it as an empty wallet", async () => {

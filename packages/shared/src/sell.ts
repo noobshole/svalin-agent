@@ -30,6 +30,8 @@ export const sellPoolSchema = z.object({
   via: z.object({ mint: z.string(), symbol: z.string().nullable() }).optional(),
   /** What a seller can actually take out of this pool, in USD: its SOL, USDC or USDT, or what its other token sells for. */
   realMoneyUsd: z.number().nonnegative(),
+  /** For an emptied pool: the SOL, USDC or USDT its listing still shows that Solana shows is gone, in USD. */
+  goneUsd: z.number().nonnegative().optional(),
   /** The pool's liquidity as listings show it: both sides, the token's side at its own quoted price. */
   shownUsd: z.number().nonnegative(),
   createdAt: z.string().nullable(),
@@ -37,8 +39,8 @@ export const sellPoolSchema = z.object({
   /** Swaps in the last 24 hours that sold this token into the pool. */
   sells24h: z.number().int().nonnegative(),
   counted: z.boolean(),
-  /** Why it is left out: no SOL, USDC or USDT in it or found behind its other token, under a day old, or no trades for 24 hours. */
-  leftOut: z.enum(["no-money", "newer-than-a-day", "no-trades-in-24h"]).optional(),
+  /** Why it is left out: its vault on Solana holds under a tenth of what its listing says, no SOL, USDC or USDT in it or found behind its other token, under a day old, or no trades for 24 hours. */
+  leftOut: z.enum(["emptied", "no-money", "newer-than-a-day", "no-trades-in-24h"]).optional(),
   /**
    * CoinGecko's list left this pool out on this read, but listed it for this token within the last
    * hour, so it was read again by its address. Its numbers are as fresh as the others'.

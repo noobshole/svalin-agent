@@ -130,6 +130,12 @@ const KIND_REASONS: Partial<Record<RecipientKind, CheckReason>> = {
     severity: "block",
     message: "This is a token account that holds one token for a wallet. Pay the wallet that owns it instead.",
   },
+  pool: {
+    code: "pool-address",
+    severity: "block",
+    message: "This is a trading pool, not a wallet. Money sent here is usually lost. To check the token it trades, use the token's own address.",
+  },
+  burn: { code: "burn-address", severity: "block", message: "Nobody holds the key to this address. Money sent here is destroyed." },
   missing: { code: "missing-account", severity: "block", message: "This NEAR account does not exist, so a payment to it would fail." },
   unused: {
     code: "unused-address",
@@ -141,6 +147,13 @@ const KIND_REASONS: Partial<Record<RecipientKind, CheckReason>> = {
     severity: "caution",
     message: "This account runs a contract, such as a DAO or an app. Make sure it is meant to receive this payment.",
   },
+};
+
+/** The same kind on Solana, where an account is run by a program rather than having a contract of its own. */
+const PROGRAM_CONTROLLED: CheckReason = {
+  code: "contract-account",
+  severity: "caution",
+  message: "A program controls this address, not a person's key, such as a multisig, a vault or an app. Make sure it is meant to receive this payment.",
 };
 
 export type AssessOptions = {
@@ -155,7 +168,7 @@ export function assessRecipient(
   options: AssessOptions = {},
 ): RecipientCheck {
   const reasons: CheckReason[] = [];
-  const kindReason = KIND_REASONS[signals.kind];
+  const kindReason = signals.chain === "solana" && signals.kind === "contract" ? PROGRAM_CONTROLLED : KIND_REASONS[signals.kind];
   if (kindReason) reasons.push(kindReason);
 
   const near = signals.chain === "near";

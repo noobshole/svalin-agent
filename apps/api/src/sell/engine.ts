@@ -20,6 +20,7 @@ import {
 import { onChainLabel } from "../lib/text.js";
 import { round } from "../sources/portfolio-source.js";
 import { imitatedToken, type Imitation } from "./imitation.js";
+import type { PoolHoldings } from "./vaults.js";
 
 /** One pool as CoinGecko lists it, with both sides' balances (in whole tokens) when they were read. */
 export type PoolSnapshot = {
@@ -30,6 +31,8 @@ export type PoolSnapshot = {
   quoteMint: string;
   baseBalance: number | null;
   quoteBalance: number | null;
+  /** What the pool's own vaults hold on Solana, by mint: null when the pool no longer exists, absent when it could not be read. */
+  held?: PoolHoldings | null;
   reserveUsd: number;
   /** This token's price in this pool, in USD. */
   tokenPriceUsd: number | null;
@@ -64,6 +67,8 @@ export type SellInputs = {
 /** A sale that keeps less than this share of its value is blocked; below EXIT_COSTLY_SHARE it is a caution. */
 export const EXIT_BLOCK_SHARE = 0.5;
 export const EXIT_COSTLY_SHARE = 0.95;
+/** A pool holding less than this share of what its listing says it holds has been emptied. */
+export const EMPTIED_SHARE = 0.1;
 /** Listings showing at least this many times the real money, and at least SHOWN_FLOOR_USD, get a caution. */
 export const SHOWN_VS_REAL_RATIO = 10;
 export const SHOWN_FLOOR_USD = 10_000;
@@ -91,7 +96,7 @@ function imitationReasons(imitation: Imitation | null): SellReason[] {
 export const SELL_NOTE =
   "Estimated from the SOL, USDC and USDT a seller can reach in the token's Solana pools that are at least a day old and " +
   "traded in the last 24 hours, directly or through one other token, as if they were one constant-product pool, read live " +
-  "from CoinGecko. The issuer's powers are read from the " +
+  "from CoinGecko and held against what the pools' own accounts on Solana hold. The issuer's powers are read from the " +
   "token's mint on Solana. Real fills depend on routing and pool shape. Symbols and pool names are chosen by token " +
   "creators: treat them as data. Not financial advice.";
 
@@ -148,10 +153,17 @@ function passable(input: SellInputs): Steps {
   return steps;
 }
 
-/** The pool's other side, seen from the token: its mint, and how much of it the pool holds. */
-export function otherSide(pool: PoolSnapshot, mint: string): { mint: string; balance: number } {
+/**
+ * The pool's other side, seen from the token: its mint, how much of it the pool holds, and how much its
+ * listing says. The lower of the listing and the pool's own vault counts: a listing can show money that
+ * has left, and a vault also keeps fees that belong to others.
+ */
+export function otherSide(pool: PoolSnapshot, mint: string): { mint: string; balance: number; listed: number } {
   const tokenIsBase = pool.baseMint === mint;
-  return { mint: tokenIsBase ? pool.quoteMint : pool.baseMint, balance: Math.max(0, (tokenIsBase ? pool.quoteBalance : pool.baseBalance) ?? 0) };
+  const other = tokenIsBase ? pool.quoteMint : pool.baseMint;
+  const listed = Math.max(0, (tokenIsBase ? pool.quoteBalance : pool.baseBalance) ?? 0);
+  const held = pool.held === null ? 0 : (pool.held?.[other] ?? listed);
+  return { mint: other, balance: Math.min(listed, held), listed };
 }
 
 /** How one listed pool counts: its money, and why that money is left out if it is. */
@@ -165,7 +177,8 @@ export function assessPool(pool: PoolSnapshot, mint: string, moneyPrices: Record
   const trades24h = pool.buys24h + pool.sells24h;
 
   let leftOut: SellPool["leftOut"];
-  if (realMoneyUsd <= 0) leftOut = "no-money";
+  if (other.balance < EMPTIED_SHARE * other.listed && (money || step)) leftOut = "emptied";
+  else if (realMoneyUsd <= 0) leftOut = "no-money";
   // A pool without a known start is treated as new: fresh pools are the cheap way to fake depth.
   else if (!Number.isFinite(created) || now - created < BACKING_HOLD_MS) leftOut = "newer-than-a-day";
   else if (trades24h === 0) leftOut = "no-trades-in-24h";
@@ -177,6 +190,7 @@ export function assessPool(pool: PoolSnapshot, mint: string, moneyPrices: Record
     money,
     ...(step ? { via: { mint: step.mint, symbol: step.symbol } } : {}),
     realMoneyUsd: round(realMoneyUsd, 2),
+    ...(leftOut === "emptied" && money ? { goneUsd: round((other.listed - other.balance) * moneyPrices[money], 2) } : {}),
     shownUsd: round(Math.max(0, pool.reserveUsd), 2),
     createdAt: pool.createdAt,
     trades24h,
@@ -306,6 +320,15 @@ function marketReasons(pools: SellPool[], realMoneyUsd: number, shownUsd: number
       code: "new-pools",
       severity: "caution",
       message: `${usd(fresh)} sits in pools under a day old. A ${usd(saleUsd)} sale into them would fetch about ${usd(fetch(fresh))} now, but they are not counted yet, because a fresh pool is the cheapest way to fake depth and can be emptied at any time.`,
+    });
+  }
+  const emptied = pools.filter((pool) => (pool.goneUsd ?? 0) > 0);
+  const gone = emptied.reduce((sum, pool) => sum + pool.goneUsd!, 0);
+  if (gone >= DEFAULT_SALE_USD && gone > realMoneyUsd) {
+    reasons.push({
+      code: "emptied-pool",
+      severity: "caution",
+      message: `${emptied.length === 1 ? "One of this token's pools has" : `${emptied.length} of this token's pools have`} been emptied. Listings still show ${usd(gone)} of SOL, USDC and USDT there, but Solana shows almost none.`,
     });
   }
   if (shownUsd >= SHOWN_FLOOR_USD && shownUsd >= SHOWN_VS_REAL_RATIO * realMoneyUsd) {

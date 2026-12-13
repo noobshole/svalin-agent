@@ -38,10 +38,10 @@ money, inside a contract.
 
 In more detail:
 
-- **Check before paying.** `GET /v1/check/{address}` answers allow, caution or block: token and
-  program addresses, brand-new or barely used wallets, NEAR names imitating well-known accounts
-  (`intent5.near` for `intents.near`), and, given the payer, an address imitating one the payer
-  paid recently.
+- **Check before paying.** `GET /v1/check/{address}` answers allow, caution or block: token,
+  program and trading pool addresses, brand-new or barely used wallets, NEAR names imitating
+  well-known accounts (`intent5.near` for `intents.near`), and, given the payer, an address
+  imitating one the payer paid recently.
 - **Portfolio risk reports.** A 0-100 score and an A-F grade from concentration, stablecoin buffer
   and long-tail exposure, with findings in plain English. A wallet with nothing priced is not
   rated, so a spam-only wallet never shows as an A.
@@ -118,7 +118,7 @@ Each step needs no account and no key.
 6. **The tests pass.**
 
    ```bash
-   pnpm install && pnpm build && pnpm test    # 339 API, 38 MCP and 5 website tests
+   pnpm install && pnpm build && pnpm test    # 346 API, 38 MCP and 5 website tests
    cd guard && cargo test                     # 201 tests: the vault, the registry, the check program
    ```
 
@@ -248,7 +248,7 @@ cent:
 
 | Each pool, and why it does not count | A token with real money behind it |
 | --- | --- |
-| ![The fake token's pools. One lists $616.1 million and holds $1.35.](docs/images/sell-check-pools.png) | ![The Scan page allows JUP. Selling $1,000 of it would fetch $999.39.](docs/images/sell-check-allow.png) |
+| ![The fake token's pools. One lists $616.1 million and holds $1.35.](docs/images/sell-check-pools.png) | ![The Scan page allows JUP. Selling $1,000 of it would fetch $999.36.](docs/images/sell-check-allow.png) |
 
 The same check from the API:
 
@@ -282,6 +282,9 @@ function, documented in [the methodology](docs/RISK_METHODOLOGY.md#solana-sell-c
 - The token's mint is read from Solana with `getAccountInfo`, at a slot every answer names: its mint
   and freeze authorities, and the Token-2022 extensions that can stop or tax a sale (permanent
   delegate, transfer fee, transfer hook, pausable, non-transferable, frozen by default).
+- Each pool's own token accounts are read with `getMultipleAccounts`, and the lower of the listing
+  and the chain counts. A listing can go on showing money after it has left: on 13 December the
+  CHONKS pool still listed 319 SOL, and Solana showed 0.000001. Such a pool is marked `emptied`.
 - Money is recognised by its mint address on Solana (wrapped SOL, USDC, USDT), never by name, and a
   symbol that reads as a well-known Solana token's, with a different mint, is flagged.
 

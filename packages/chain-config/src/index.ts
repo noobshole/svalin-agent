@@ -83,6 +83,37 @@ export type KnownToken = {
 
 /** Native SOL is reported by Helius separately; this pseudo-mint keeps it addressable. */
 export const SOL_NATIVE_MINT = "So11111111111111111111111111111111111111111";
+
+export type SolanaPoolProgram = {
+  name: string;
+  /** Where a pool account names its two token vaults, as byte offsets; null when it does not say. */
+  vaults: readonly [number, number] | null;
+  /** The pool keeps its SOL in its own account instead of a vault. */
+  holdsNativeSol?: true;
+};
+
+/**
+ * Programs that own Solana trading pools: a payment to an account of theirs is a payment into a pool, and
+ * their pools' vaults show what is really in them. Both were read from the pools CoinGecko listed on
+ * 13 December 2026: the owners of their accounts, and where those accounts name a token account.
+ */
+export const SOLANA_POOL_PROGRAMS: Readonly<Record<string, SolanaPoolProgram>> = {
+  pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA: { name: "PumpSwap", vaults: [139, 171] },
+  "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P": { name: "pump.fun", vaults: null, holdsNativeSol: true },
+  "675kPX9MHTjS2zt1qfr1NYHuzeLXfQM9H24wFSUt1Mp8": { name: "Raydium", vaults: [336, 368] },
+  CPMMoo8L3F4NbTegBCKVNunggL7H1ZpdTHKxQB5qKP1C: { name: "Raydium CPMM", vaults: [72, 104] },
+  CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK: { name: "Raydium CLMM", vaults: [137, 169] },
+  LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo: { name: "Meteora DLMM", vaults: [152, 184] },
+  cpamdpZCGKUy5JxQXB4dcpGPiikHawvSWAd6mEn1sGG: { name: "Meteora DAMM v2", vaults: [232, 264] },
+  dbcij3LWUppWqq96dh6gJWwBifmcGfLSB5D4DuSMaqN: { name: "Meteora DBC", vaults: [168, 200] },
+  dPro1D5wiqnGMH8vMDG23jh35btTHoWdyqXjqkqxe8n: { name: "Meteora DLMM Pro", vaults: [72, 104] },
+  whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc: { name: "Orca", vaults: [133, 213] },
+  HpNfyc2Saw7RKkQd8nEL4khUcuPhQ7WwY1B2qjx8jxFq: { name: "PancakeSwap", vaults: [137, 169] },
+  MNFSTqtC93rEfYHB6hF82sKdZpUDFWkViLByLd1k1Ms: { name: "Manifest", vaults: [80, 112] },
+  REALQqNEomY6cQGZJUGwywTBD2UmDT32rZcNnfxQ5N2: { name: "Byreal", vaults: [137, 169] },
+  ZERor4xhbUycZ6gb9ntrhqscUcZmAbQDjEAtCf4hbZY: { name: "ZeroFi", vaults: [136, 200] },
+  "9H6tua7jkLhdm3w8BvgpTn5LZNU7g4ZynDmCiNN3q6Rp": { name: "HumidiFi", vaults: null },
+};
 export const WSOL_MINT = "So11111111111111111111111111111111111111112";
 
 /** Native NEAR is an account balance, not a token; this pseudo-contract keeps it addressable. */

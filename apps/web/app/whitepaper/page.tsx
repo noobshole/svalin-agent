@@ -131,11 +131,11 @@ export default function WhitepaperPage() {
       </p>
       <ul>
         <li>
-          Block means the address is not a wallet but a token or a program, the account does not exist, or it imitates a well-known NEAR
-          account or an address the payer has paid before.
+          Block means the address is not a wallet but a token, a program, a trading pool or Solana’s burn address, the account does not exist,
+          or it imitates a well-known NEAR account or an address the payer has paid before.
         </li>
         <li>
-          Caution means the address is brand new or barely used, runs a contract, is about to receive a large first payment, or its history
+          Caution means the address is brand new or barely used, is run by a contract or program, is about to receive a large first payment, or its history
           could not be read.
         </li>
         <li>

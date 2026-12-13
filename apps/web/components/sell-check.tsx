@@ -23,6 +23,7 @@ const severityStyle: Record<SolanaSellCheck["reasons"][number]["severity"], { la
 };
 
 const leftOutLabel: Record<Exclude<SellPool["leftOut"], "no-money" | undefined>, string> = {
+  emptied: "Emptied, its listing is out of date",
   "newer-than-a-day": "Under a day old, not counted",
   "no-trades-in-24h": "No trades in 24 hours, not counted",
 };

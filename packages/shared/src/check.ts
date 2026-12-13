@@ -6,7 +6,7 @@ import { supportedChainKeySchema, walletAddressSchema } from "./address.js";
  * The recipient check answers a different question from the risk report: not "how is this wallet
  * spread?" but "is it safe to send money here?". Version it separately from the risk methodology.
  */
-export const RECIPIENT_CHECK_VERSION = "2026-12.1";
+export const RECIPIENT_CHECK_VERSION = "2026-12.2";
 
 /** Below this age (days) or activity (transactions), a recipient is new enough to be a throwaway. */
 export const NEW_RECIPIENT_DAYS = 7;
@@ -16,11 +16,15 @@ export const FIRST_PAYMENT_CAUTION_USD = 100;
 
 export const recipientKindSchema = z.enum([
   "wallet",
-  /** A NEAR account with a contract deployed: often a DAO or app, sometimes not meant to hold funds. */
+  /** Run by code, not by a person's key: a NEAR account with a contract, or a Solana account a program controls (a multisig, a vault, an app). */
   "contract",
   "token",
   "program",
   "token-account",
+  /** A Solana trading pool: what is sent to it stays in the pool. */
+  "pool",
+  /** Solana's incinerator: what is sent to it is destroyed. */
+  "burn",
   /** Valid but never used: a Solana address with no account, or a NEAR implicit account not yet funded. */
   "unused",
   /** A NEAR named account that does not exist: a transfer to it fails. */
@@ -41,6 +45,8 @@ export const checkReasonSchema = z.object({
     "token-address",
     "program-address",
     "token-account",
+    "pool-address",
+    "burn-address",
     "missing-account",
     "unused-address",
     "contract-account",

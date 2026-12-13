@@ -37,10 +37,12 @@ const severityStyle: Record<RecipientCheck["reasons"][number]["severity"], { lab
 
 const kindLabel: Record<RecipientCheck["kind"], string> = {
   wallet: "Wallet",
-  contract: "Contract account",
+  contract: "Run by a contract or program",
   token: "Token contract",
   program: "Program",
   "token-account": "Token account",
+  pool: "Trading pool",
+  burn: "Burn address",
   unused: "Never used",
   missing: "Does not exist",
 };
