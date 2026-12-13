@@ -111,7 +111,7 @@ Each step needs no account and no key.
 5. **A vault stopped a cheating seller.** Open
    [the vault page](https://svalin-guard.noobshole.workers.dev/?vault=noobshole-vault.testnet). You
    should see that `noobshole-vault.testnet` froze itself on 12 Nov, that it paid 0.352 USDC and
-   stopped 1.574, and that 1.152 USDC of held payments still wait for the owner. Its **History**
+   stopped 1.574, and that 1.10 USDC in 4 held payments still waits for the owner. Its **History**
    links every decision to its transaction, and
    [guard/README.md](guard/README.md#the-exams-on-noobshole-vaulttestnet) explains each one.
 
