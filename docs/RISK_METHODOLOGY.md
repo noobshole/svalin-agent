@@ -380,7 +380,7 @@ once per answer and reused for a minute. What those pools' own vaults hold, read
 (`getMultipleAccounts`, `vaults.ts`). The CoinGecko reader (`coingecko.ts`) is the only part
 that knows CoinGecko's formats, so a reader of pools straight from Solana can replace it.
 
-**Listings held against Solana.** A listing can go on showing money after it has left. On 13 December
+**Listings compared with Solana.** A listing can go on showing money after it has left. On 13 December
 2026, of 528 pools compared, 6 listed $12,000 to $18,500 of SOL each while their vaults held less
 than a cent. So for each pool the lower of the listed balance and the vault's counts; the vault can
 also be higher, because it keeps fees that belong to others. A pool holding under a tenth of what it

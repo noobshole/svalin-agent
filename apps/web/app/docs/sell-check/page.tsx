@@ -51,7 +51,7 @@ export default function SellCheckDocsPage() {
         <Link href="/docs/svalin-index">exit prices</Link> on NEAR, so a sale of <em>s</em> against money <em>B</em> fetches <em>s·B/(B+s)</em>.
       </p>
       <p>
-        Every pool is then held against Solana. The check reads the pool’s own accounts there, and counts the lower of the two numbers. On 13 December 2026
+        The check then compares each pool with Solana. It reads the pool’s own accounts there and counts the lower of the two numbers. On 13 December 2026
         the CHONKS pool still listed 319 SOL, and its account on Solana held 0.000001. The money had left.
       </p>
       <p>

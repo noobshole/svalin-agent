@@ -29,6 +29,10 @@ export default function McpPage() {
         It pays per call from a wallet you control, with a hard per-call limit and a session budget. It is not on npm yet, so run it from the repository,
         following the <a href="https://github.com/noobshole/svalin-agent/tree/main/packages/mcp">setup guide</a>.
       </p>
+      <p>
+        Some tools are free and need no wallet. <code>svalin_check_recipient_free</code> checks an address before a payment, and{" "}
+        <code>svalin_sell_check</code> runs the <Link href="/docs/sell-check">Solana sell check</Link>.
+      </p>
 
       <h2 id="guard">The payment guard</h2>
       <p>

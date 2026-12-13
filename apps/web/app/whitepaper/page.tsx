@@ -29,7 +29,7 @@ export default function WhitepaperPage() {
       contents={contents}
       path="/whitepaper"
       lede="How Svalin rates tokens, wallets and payments for AI agents, puts those grades on-chain, and lets a contract enforce an owner’s spending rules."
-      note="Public edition, November 2026"
+      note="Public edition, December 2026"
       title={
         <>
           Risk ratings and <span className="whitespace-nowrap">on-chain</span> spending rules for AI agents
@@ -46,7 +46,7 @@ export default function WhitepaperPage() {
         wallets for concentration and exposure, and checks a recipient before a payment. Every token grade can be recomputed by anyone from archived
         inputs. Two more parts run on NEAR’s test network: the <strong>Svalin Registry</strong> puts grades on-chain where contracts can check them, and{" "}
         <strong>Svalin Guard</strong> lets an owner give an agent spending power under rules the blockchain enforces. Svalin itself never holds a key to
-        anyone’s funds. What is live and what comes next is on the <Link href="/roadmap">roadmap</Link>.
+        anyone’s funds.
       </p>
 
       <h2 id="problem">1. The problem</h2>
@@ -145,6 +145,16 @@ export default function WhitepaperPage() {
       <p>
         If the payer’s history cannot be read, the check says so and cautions instead of guessing, because a gap could hide the very payment a
         look-alike imitates. <Link href="/scan">Try a free scan.</Link>
+      </p>
+
+      <h3>
+        The Solana sell check
+        <Status kind="live" />
+      </h3>
+      <p>
+        Anyone can create a Solana token and list a pool full of it. The sell check says what selling $1,000 of a token would really fetch. It counts only the SOL,
+        USDC and USDT a seller can reach, in pools at least a day old that traded in the last 24 hours, and compares each pool’s listing with the pool’s own accounts
+        on Solana. It also reads whether the issuer can freeze, pause or tax a sale. <Link href="/docs/sell-check">How the sell check works</Link> has the details.
       </p>
 
       <h3>
@@ -294,17 +304,17 @@ export default function WhitepaperPage() {
             <tr>
               <td>Token grades</td>
               <td data-label="NEAR">Live: the Svalin Index</td>
-              <td data-label="Solana">Planned: the same method on Solana pools</td>
+              <td data-label="Solana">Not yet. The sell check covers one token at a time</td>
             </tr>
             <tr>
               <td>Grades on-chain</td>
               <td data-label="NEAR">On testnet: the Svalin Registry</td>
-              <td data-label="Solana">Planned: a grade account</td>
+              <td data-label="Solana">Not yet</td>
             </tr>
             <tr>
               <td>Enforcement</td>
               <td data-label="NEAR">On testnet: Svalin Guard with function-call keys</td>
-              <td data-label="Solana">Planned: grade rules in existing smart wallets</td>
+              <td data-label="Solana">On devnet, a Guard on NEAR pays by the same rules</td>
             </tr>
             <tr>
               <td>Paying Svalin</td>
@@ -345,6 +355,10 @@ export default function WhitepaperPage() {
             <tr>
               <td>A pool propped up for a short time</td>
               <td>New money has to stay put before it counts.</td>
+            </tr>
+            <tr>
+              <td>A Solana listing that still shows money that has left</td>
+              <td>The sell check reads the pool’s own accounts on Solana, and the lower number counts.</td>
             </tr>
             <tr>
               <td>A look-alike payment address</td>

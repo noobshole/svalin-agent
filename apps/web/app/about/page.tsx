@@ -58,13 +58,10 @@ export default function AboutPage() {
         </table>
       </div>
       <PaymentNetworks className="mb-4" />
-      <p>
-        The <Link href="/roadmap">roadmap</Link> shows what comes next.
-      </p>
 
       <h2 id="trust">How to check it</h2>
       <p>
-        The code and the method are public, and every Index edition keeps its data, so anyone can recompute a grade. Svalin never asks for a key, an approval or a signature. The{" "}
+        The code and the method are public, and every Index edition keeps its data, so anyone can recompute a grade. The scan, the sell check and the Index never ask for a key, an approval or a signature. The{" "}
         <Link href="/whitepaper">whitepaper</Link> describes the whole design.
       </p>
 

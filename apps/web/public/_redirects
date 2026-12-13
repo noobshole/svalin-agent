@@ -1,3 +1,6 @@
 # The Pro page became the Pricing page.
 /pro /pricing 301
 /pro/ /pricing 301
+# The roadmap page was taken down.
+/roadmap /about 302
+/roadmap/ /about 302

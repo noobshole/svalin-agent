@@ -35,7 +35,6 @@ export const DOC_GROUPS: { name: string; links: DocLink[] }[] = [
     name: "Background",
     links: [
       { href: "/whitepaper", label: "Whitepaper" },
-      { href: "/roadmap", label: "Roadmap" },
       { href: "/about", label: "About" },
     ],
   },
