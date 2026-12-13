@@ -5,6 +5,9 @@ import type { Theme } from "@/lib/theme";
 export type SealTone = "blue" | "red" | "pale" | "green" | "amber" | "soft";
 type Grade = "A" | "B" | "C" | "D" | "F";
 
+/** A Solana token that spells USDT with letters from other alphabets. The home page tells its story. */
+export const FAKE_USDT = "8dusxw3ypZFFQ8Cv5eSY7QqrcyN3JtyEeeQKS5y3DzFv";
+
 const TAU = Math.PI * 2;
 
 const INKS: Record<Theme, Record<SealTone, string[]>> = {
