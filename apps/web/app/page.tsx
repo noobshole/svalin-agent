@@ -47,8 +47,7 @@ const QUESTIONS: { question: string; answer: ReactNode }[] = [
     answer: (
       <>
         A grade for every NEAR token that Rhea Finance (formerly Ref Finance) prices, based on the real money in its trading pools. The grade says how much a $1,000 sale would lose,
-        and most tokens get an F because almost nothing stands behind their price. It is rebuilt every few hours, and Solana tokens are planned for early
-        2027.{" "}
+        and most tokens get an F because almost nothing stands behind their price. It is rebuilt every few hours. For a Solana token, use the sell check.{" "}
         <Link className="link" href="/ratings">
           See every grade
         </Link>

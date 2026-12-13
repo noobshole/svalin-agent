@@ -30,6 +30,7 @@ export default async function PricingPage() {
         <div className="grid gap-y-10 lg:col-span-3 lg:grid-cols-3 lg:gap-x-[var(--gap)] lg:gap-y-3">
           <Plan link={{ href: "/scan", label: "Scan an address" }} name="Free" note="no account" price="$0">
             <li>10 scans a day</li>
+            <li>30 Solana sell checks a day</li>
             <li>Every warning shown</li>
             <li>The Svalin Index</li>
           </Plan>
@@ -51,7 +52,7 @@ export default async function PricingPage() {
         <div className="order-2 border-b border-border lg:order-none lg:col-span-2">
           <Answer title="How you pay for Pro">
             You pay in USDC from your own wallet. On Solana you scan a QR code with your wallet app, and on NEAR you send an exact amount. Svalin never
-            connects to your wallet or asks you to sign anything. It finds your payment on the blockchain. Card payments are planned for early 2027.
+            connects to your wallet or asks you to sign anything. It finds your payment on the blockchain. There is no card payment.
           </Answer>
           <Answer title="Your Pro code">
             The code is your pass. It stays in your browser, and you can copy it to another device or into your agent’s settings. Svalin keeps only a fingerprint of it, so a lost code

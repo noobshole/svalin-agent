@@ -297,6 +297,8 @@ before it.
 - **The rules and the CoinGecko reader.** [`apps/api/src/sell`](apps/api/src/sell), with tests in
   [`sell.test.ts`](apps/api/test/sell.test.ts).
 - **The agent tool.** `svalin_sell_check` in [`svalin-mcp`](packages/mcp).
+- **The payee check.** On Solana it now blocks trading pools and the burn address, and cautions on an
+  address a program controls.
 - **The website.** The verdict on the [Scan page](https://svalin.noobshole.workers.dev/scan) and
   [how it works](https://svalin.noobshole.workers.dev/docs/sell-check).
 

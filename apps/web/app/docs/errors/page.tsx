@@ -16,7 +16,7 @@ const ERROR_EXAMPLE = `{
 }`;
 
 const STATUSES: { status: string; codes: string[]; meaning: ReactNode }[] = [
-  { status: "400", codes: ["invalid_address", "invalid_payer", "chain_mismatch", "invalid_amount", "invalid_contract", "amount_needs_paid_route", "invalid_methodology"], meaning: "The request is wrong. Fix it and send it again." },
+  { status: "400", codes: ["invalid_address", "invalid_payer", "chain_mismatch", "invalid_amount", "invalid_contract", "amount_needs_paid_route", "invalid_methodology", "invalid_code", "invalid_plan", "not_solana", "not_a_token", "is_money"], meaning: "The request is wrong. Fix it and send it again." },
   { status: "401", codes: ["missing_key", "invalid_key", "unknown_key", "key_ended"], meaning: "The key is missing, not known or has ended. Send a valid key, or leave the header out and pay per call." },
   {
     status: "402",
@@ -27,17 +27,19 @@ const STATUSES: { status: string; codes: string[]; meaning: ReactNode }[] = [
       </>
     ),
   },
-  { status: "404", codes: ["not_found", "unknown_plan", "not_in_index", "not_in_edition", "near_not_accepted"], meaning: "There is no such route or pass, or the token is not in the latest Index edition or the newest edition on NEAR." },
+  { status: "404", codes: ["not_found", "unknown_plan", "not_in_index", "not_in_edition", "near_not_accepted", "account_not_found"], meaning: "There is no such route, pass or NEAR account, or the token is not in the latest Index edition or the newest edition on NEAR." },
+  { status: "405", codes: ["method_not_allowed"], meaning: "Paid routes answer GET only. Send the same request as GET." },
   { status: "409", codes: ["other_plan"], meaning: "This key is on another plan. Renew it on its own plan." },
-  { status: "422", codes: ["token_address"], meaning: "This is a token, not a wallet. For a NEAR token, the answer carries its grade." },
-  { status: "429", codes: ["demo_limit_reached", "pro_daily_limit", "key_used_up", "too_many_requests", "too_many_refused_keys"], meaning: "A limit was reached. Daily calls come back at 00:00 UTC. Retry-After says when to try a free route again." },
+  { status: "422", codes: ["token_address", "not_a_wallet"], meaning: "This is a token, a token account, a program or a trading pool, not a wallet. For a NEAR token, the answer carries its grade." },
+  { status: "429", codes: ["demo_limit_reached", "sell_limit_reached", "pro_daily_limit", "key_used_up", "too_many_requests", "too_many_refused_keys"], meaning: "A limit was reached. Daily calls come back at 00:00 UTC. Retry-After says when to try a free route again." },
   { status: "500", codes: ["internal_error"], meaning: "Something failed on Svalin’s side." },
   { status: "501", codes: ["chain_not_supported"], meaning: "This instance does not cover that chain." },
   { status: "502", codes: ["upstream_unavailable", "upstream_error"], meaning: "A data provider did not answer. Try again in a minute." },
   {
     status: "503",
-    codes: ["upstream_rate_limited", "payments_not_configured", "facilitator_unavailable", "keys_unavailable", "checkout_busy", "index_unavailable", "trial_not_started"],
-    meaning: "A service is busy or not available. Try again shortly.",
+    codes: ["upstream_rate_limited", "payments_not_configured", "facilitator_unavailable", "keys_unavailable", "checkout_busy", "index_unavailable", "proofs_unavailable", "pool_data_unavailable", "pool_data_rate_limited", "trial_not_started", "renewal_not_recorded"],
+    meaning:
+      "A service is busy or not available. Try again shortly. One code is different. With renewal_not_recorded your payment went through and is credited by hand, so do not pay again.",
   },
 ];
 

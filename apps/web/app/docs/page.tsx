@@ -115,8 +115,9 @@ export default function DocsPage() {
 
       <h2 id="chains">Chains and data</h2>
       <p>
-        Svalin checks wallets and payments on Solana and NEAR. The Svalin Index grades NEAR tokens, and Solana tokens are planned for early 2027. The data
-        comes from Helius for Solana, and from FastNEAR, Intear and Rhea Finance (formerly Ref Finance) for NEAR.
+        Svalin checks wallets and payments on Solana and NEAR. The Svalin Index grades NEAR tokens, and the{" "}
+        <Link href="/docs/sell-check">sell check</Link> covers Solana tokens. The data comes from Helius and CoinGecko for Solana, and from FastNEAR, Intear and Rhea
+        Finance (formerly Ref Finance) for NEAR.
       </p>
     </DocPage>
   );

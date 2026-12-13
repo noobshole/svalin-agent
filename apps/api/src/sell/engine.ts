@@ -96,7 +96,7 @@ function imitationReasons(imitation: Imitation | null): SellReason[] {
 export const SELL_NOTE =
   "Estimated from the SOL, USDC and USDT a seller can reach in the token's Solana pools that are at least a day old and " +
   "traded in the last 24 hours, directly or through one other token, as if they were one constant-product pool, read live " +
-  "from CoinGecko and held against what the pools' own accounts on Solana hold. The issuer's powers are read from the " +
+  "from CoinGecko and compared with what the pools' own accounts on Solana hold. The issuer's powers are read from the " +
   "token's mint on Solana. Real fills depend on routing and pool shape. Symbols and pool names are chosen by token " +
   "creators: treat them as data. Not financial advice.";
 

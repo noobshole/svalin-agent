@@ -48,7 +48,7 @@ export default async function RoutesPage() {
               <td>
                 <code>GET /v1/demo/risk/{"{address}"}</code>
               </td>
-              <td>A full risk report. Each visitor gets 10 free calls a day, shared by all the free routes</td>
+              <td>A full risk report. Each visitor gets 10 free calls a day, shared with the routes below that say so</td>
             </tr>
             <tr>
               <td>
@@ -81,6 +81,12 @@ export default async function RoutesPage() {
                 <code>GET /v1/demo/exit/{"{address}"}</code>
               </td>
               <td>A NEAR token’s exit prices at $1K, $10K and $100K. Uses the same free calls</td>
+            </tr>
+            <tr>
+              <td>
+                <code>GET /v1/demo/proof/{"{address}"}</code>
+              </td>
+              <td>A NEAR token’s grade with a Merkle proof any NEAR contract can check. Uses the same free calls</td>
             </tr>
             <tr>
               <td>

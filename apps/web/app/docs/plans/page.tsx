@@ -39,7 +39,7 @@ export default async function PlansPage() {
             <tr>
               <td>Free</td>
               <td data-label="Price">$0</td>
-              <td data-label="What you get">10 scans a day, and the Svalin Index</td>
+              <td data-label="What you get">10 scans and 30 Solana sell checks a day, and the Svalin Index</td>
             </tr>
             <tr>
               <td>Pay per call</td>

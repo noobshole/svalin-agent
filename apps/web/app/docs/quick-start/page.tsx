@@ -86,7 +86,7 @@ export default function QuickStartPage() {
       <pre>
         <Curl path="/v1/demo/check/intent5.near" />
       </pre>
-      <p>This name is made to look like the real intents.near, so the check says block:</p>
+      <p>This name is made to look like the real intents.near, so the check says block. This answer is trimmed too:</p>
       <pre>
         <code>{CHECK_ANSWER}</code>
       </pre>
