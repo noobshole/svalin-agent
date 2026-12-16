@@ -657,6 +657,36 @@ describe("sell check on the fake USDT captured on 9 Dec 2026", () => {
     expect(attempts).toBe(2);
   });
 
+  it("asks for a money price on its own when the price call leaves it out (USDC, 16 Dec 2026)", async () => {
+    const calls: string[] = [];
+    const fetchImpl = vi.fn(async (input: string | URL | Request) => {
+      const url = String(input);
+      calls.push(url);
+      if (url.includes("/simple/networks/solana/token_price/")) {
+        return Response.json({ data: { attributes: { token_prices: { [SOL]: "54.27", [USDC]: null, [USDT]: "0.998" } } } });
+      }
+      if (url.endsWith(`/networks/solana/tokens/${USDC}`)) return Response.json({ data: { attributes: { price_usd: "1.0026" } } });
+      return new Response("{}", { status: 404 });
+    });
+    const reader = new CoinGeckoPools(undefined, fetchImpl as typeof fetch);
+    expect(await reader.moneyPrices()).toEqual({ SOL: 54.27, USDC: 1.0026, USDT: 0.998 });
+    expect(calls).toHaveLength(2);
+    // Reused for a minute: no new calls.
+    await reader.moneyPrices();
+    expect(calls).toHaveLength(2);
+  });
+
+  it("still fails with a 503 when CoinGecko has no price for a money coin anywhere", async () => {
+    const fetchImpl = (async (input: string | URL | Request) => {
+      const url = String(input);
+      if (url.includes("/simple/networks/solana/token_price/")) {
+        return Response.json({ data: { attributes: { token_prices: { [SOL]: "54.27", [USDC]: null, [USDT]: "0.998" } } } });
+      }
+      return Response.json({ data: { attributes: { price_usd: null } } });
+    }) as typeof fetch;
+    await expect(new CoinGeckoPools(undefined, fetchImpl).moneyPrices()).rejects.toMatchObject({ status: 503, code: "pool_data_unavailable" });
+  });
+
   it("reads the mint before spending a CoinGecko call", async () => {
     const fetchImpl = coingeckoFetch();
     const wallet = { readVaults: noVaults, readMint: async () => ({ slot: 1, account: null }) };
