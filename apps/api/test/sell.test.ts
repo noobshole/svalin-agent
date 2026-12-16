@@ -577,6 +577,38 @@ describe("issuer powers from the mint", () => {
     expect(mintFacts(account, 1)).toMatchObject({ transferFeePct: 5, pauseAuthority: "P", paused: true, frozenByDefault: true, nonTransferable: true });
   });
 
+  it("uses only the newer fee once its epoch has come (a 5% fee replaced by 1% at epoch 1050, 16 Dec 2026)", () => {
+    const withFee = (newerEpoch: unknown): ParsedMintAccount => ({
+      data: {
+        program: "spl-token-2022",
+        parsed: {
+          type: "mint",
+          info: {
+            decimals: 9,
+            supply: "1000000000",
+            extensions: [
+              {
+                extension: "transferFeeConfig",
+                state: {
+                  olderTransferFee: { epoch: 1048, transferFeeBasisPoints: 500 },
+                  newerTransferFee: { epoch: newerEpoch, transferFeeBasisPoints: 100 },
+                },
+              },
+            ],
+          },
+        },
+      },
+    });
+    // Slot 482,275,633 is in epoch 1116 (432,000 slots an epoch), long after 1050: only the 1% fee applies.
+    expect(mintFacts(withFee(1050), 482_275_633).transferFeePct).toBe(1);
+    // The first slot of epoch 1050 already pays the newer fee; the last slot before it may still meet the older one.
+    expect(mintFacts(withFee(1050), 1050 * 432_000).transferFeePct).toBe(1);
+    expect(mintFacts(withFee(1050), 1050 * 432_000 - 1).transferFeePct).toBe(5);
+    // An unreadable epoch or slot keeps the higher fee.
+    expect(mintFacts(withFee(undefined), 482_275_633).transferFeePct).toBe(5);
+    expect(mintFacts(withFee(1050), 0).transferFeePct).toBe(5);
+  });
+
   it("refuses a wallet, a token account or a missing address with 400", () => {
     const wallet: ParsedMintAccount = { owner: "11111111111111111111111111111111", data: ["", "base64"] };
     const tokenAccount: ParsedMintAccount = { data: { program: "spl-token", parsed: { type: "account" } } };

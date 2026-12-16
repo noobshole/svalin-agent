@@ -360,7 +360,7 @@ in its reasons. The paid check does.
 
 ## Solana sell check
 
-`GET /v1/demo/sell/{mint}` (version `2026-12.3`, `apps/api/src/sell/`) answers one question about a
+`GET /v1/demo/sell/{mint}` (version `2026-12.4`, `apps/api/src/sell/`) answers one question about a
 Solana token: if I sell it now, what would I really get, and can anyone stop me? It is free, with
 its own daily allowance (30 per visitor) apart from the other free calls. The rules are one pure
 function (`engine.ts`). Two readers gather its inputs, each answer carries the time and the Solana
@@ -428,9 +428,10 @@ already L or more. The token's price is its price in the counted pool with the m
 not in the pool listed first, since listings sort by listed liquidity, which a fake pool can top.
 
 **The issuer's powers**, read from the mint: a mint authority, a freeze authority, and the
-Token-2022 extensions permanent delegate, transfer fee (the higher of the current and the scheduled
-fee), transfer hook, pausable, non-transferable and default account state (frozen). A fee or hook
-that is configured but switched off still counts, because its authority can switch it on.
+Token-2022 extensions permanent delegate, transfer fee (the newer fee once its epoch has come,
+otherwise the higher of the two), transfer hook, pausable, non-transferable and default account
+state (frozen). A fee or hook that is configured but switched off still counts, because its
+authority can switch it on.
 
 **Look-alike symbols.** Anyone can name a Solana token anything. The symbol is folded the way a
 reader sees it: NFKC (full-width and mathematical letters), then Cyrillic, Greek, Armenian,
@@ -512,4 +513,4 @@ in a day, and which a real route sold for less than a cent on 3 December (block)
   pools and the burn address, and cautions on addresses a program controls. The Solana sell check is versioned
   apart too: 2026-12.2 keeps reading a pool CoinGecko listed for the token in the last hour, and 2026-12.3
   counts pools paired with another token that sells for money, and holds each pool against its own
-  vaults on Solana.
+  vaults on Solana. 2026-12.4 drops a transfer fee the token has already replaced.
