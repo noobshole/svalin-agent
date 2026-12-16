@@ -269,7 +269,8 @@ function, documented in [the methodology](docs/RISK_METHODOLOGY.md#solana-sell-c
   The SOL, USDC or USDT side is the real money. A pool paired with another token, such as WBTC or a
   tokenised share, counts for what that token itself sells for, read the same way, one step and no
   further.
-- `/onchain/simple/networks/solana/token_price/{mints}` prices SOL, USDC and USDT once per answer.
+- `/onchain/simple/networks/solana/token_price/{mints}` prices SOL, USDC and USDT once per answer. If
+  it leaves one of them out, that coin's own `/onchain/networks/solana/tokens/{mint}` gives its price.
 - Three calls for most tokens, up to seven when a token trades mainly against others, and answers are
   reused for a minute. A pool the list gave within
   the last hour but leaves out now is still read by its address, in the same balance call, and

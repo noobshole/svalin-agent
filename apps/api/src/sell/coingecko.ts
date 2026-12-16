@@ -56,6 +56,11 @@ const number = (value: unknown): number | null => {
   const parsed = typeof value === "string" || typeof value === "number" ? Number(value) : Number.NaN;
   return Number.isFinite(parsed) ? parsed : null;
 };
+/** A price above zero, or null. */
+const positive = (value: unknown): number | null => {
+  const parsed = number(value);
+  return parsed !== null && parsed > 0 ? parsed : null;
+};
 /** CoinGecko ids look like `solana_<address>`. */
 const idAddress = (relationship: Relationship | undefined) => relationship?.data?.id?.replace(/^solana_/, "") ?? "";
 
@@ -108,14 +113,25 @@ export class CoinGeckoPools implements PoolReader {
     const listed = body?.data?.attributes?.token_prices ?? {};
     const value = {} as Record<SellMoney, number>;
     for (const [mint, money] of Object.entries(SOLANA_SELL_MONEY)) {
-      const price = number(listed[mint]);
-      if (price === null || price <= 0) {
+      // The price call can leave one coin out while that coin's own page still has its price (USDC
+      // on 16 Dec 2026), so a missing price is asked for once on its own before the answer fails.
+      const price = positive(listed[mint]) ?? (await this.tokenPrice(mint));
+      if (price === null) {
         throw new ApiError(503, "pool_data_unavailable", `CoinGecko gave no price for ${money}. Try again in a minute.`);
       }
       value[money] = price;
     }
     this.prices = { at: this.now(), value };
     return value;
+  }
+
+  /** One token's price from its own page on the onchain API, or null when CoinGecko has none. */
+  private async tokenPrice(mint: string): Promise<number | null> {
+    const body = await this.get<{ data?: { attributes?: { price_usd?: string | null } } }>(
+      `/networks/solana/tokens/${encodeURIComponent(mint)}`,
+      true,
+    );
+    return positive(body?.data?.attributes?.price_usd);
   }
 
   /** One pool from either call: the token's pools list (no balances) or the multi-pool call (balances, no token price). */
