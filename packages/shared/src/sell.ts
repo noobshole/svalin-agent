@@ -4,7 +4,7 @@ import { z } from "zod";
  * The Solana sell check answers "if I sell this token now, what would I really get, and can the
  * issuer stop me?". It is live, not an edition, so it is versioned on its own.
  */
-export const SOLANA_SELL_VERSION = "2026-12.3";
+export const SOLANA_SELL_VERSION = "2026-12.4";
 
 /** Money a Solana token can be sold for, by mint address, never by name: wrapped SOL, USDC and USDT. */
 export const SOLANA_SELL_MONEY = {
@@ -53,7 +53,7 @@ export const issuerPowersSchema = z.object({
   program: z.enum(["spl-token", "spl-token-2022"]),
   mintAuthority: z.string().nullable(),
   freezeAuthority: z.string().nullable(),
-  /** Taken from every transfer now (Token-2022), the higher of the current and the scheduled fee. */
+  /** Taken from every transfer now (Token-2022): the newer fee once its epoch has come, otherwise the higher of the two. */
   transferFeePct: z.number().min(0).max(100),
   /** Can change the transfer fee later. */
   transferFeeAuthority: z.string().nullable(),

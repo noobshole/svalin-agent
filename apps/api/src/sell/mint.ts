@@ -43,10 +43,23 @@ const PROGRAMS = { "spl-token": "spl-token", "spl-token-2022": "spl-token-2022" 
 
 const text = (value: unknown): string | null => (typeof value === "string" && value.length > 0 ? value : null);
 
-/** The higher of the fee in force and the one scheduled next, in percent: a seller may meet either. */
-function transferFeePct(state: Record<string, unknown> | undefined): number {
-  const bps = (fee: unknown) => Number((fee as { transferFeeBasisPoints?: unknown } | undefined)?.transferFeeBasisPoints ?? 0) || 0;
-  return Math.max(bps(state?.olderTransferFee), bps(state?.newerTransferFee)) / 100;
+/** Slots in a Solana mainnet epoch. Mainnet has no warm-up, so a slot's epoch is slot / 432,000. */
+const SLOTS_PER_EPOCH = 432_000;
+
+/**
+ * The transfer fee a seller meets, in percent. Token-2022 keeps two fees: the newer one applies from
+ * its epoch on, the older one before that. Once the newer fee's epoch has come, the older fee is
+ * history (a token seen on 16 Dec 2026 went from 5% to 1% at epoch 1050). Before it, a seller may meet
+ * either, so the higher counts, and so it does when an epoch cannot be read.
+ */
+function transferFeePct(state: Record<string, unknown> | undefined, slot: number): number {
+  type Fee = { transferFeeBasisPoints?: unknown; epoch?: unknown } | undefined;
+  const older = state?.olderTransferFee as Fee;
+  const newer = state?.newerTransferFee as Fee;
+  const bps = (fee: Fee) => Number(fee?.transferFeeBasisPoints ?? 0) || 0;
+  const from = Number(newer?.epoch);
+  const inForce = Number.isSafeInteger(from) && Number.isSafeInteger(slot) && slot > 0 && Math.floor(slot / SLOTS_PER_EPOCH) >= from;
+  return (inForce ? bps(newer) : Math.max(bps(older), bps(newer))) / 100;
 }
 
 export function mintFacts(account: ParsedMintAccount | null | undefined, slot: number): MintFacts {
@@ -73,7 +86,7 @@ export function mintFacts(account: ParsedMintAccount | null | undefined, slot: n
     program,
     mintAuthority: text(info.mintAuthority),
     freezeAuthority: text(info.freezeAuthority),
-    transferFeePct: transferFeePct(fee),
+    transferFeePct: transferFeePct(fee, slot),
     transferFeeAuthority: text(fee?.transferFeeConfigAuthority),
     transferHookProgram: text(hook?.programId),
     transferHookAuthority: text(hook?.authority),
