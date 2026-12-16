@@ -10,6 +10,7 @@ const MAX_INDEX_AGE_HOURS = 12;
 const REGISTRY = process.env.SVALIN_RATINGS_REGISTRY ?? "svalin-ratings-v1.testnet";
 const NEAR_RPC = process.env.SVALIN_NEAR_RPC ?? "https://rpc.testnet.fastnear.com";
 const SEALED = process.env.SVALIN_SEALED_EDITIONS ?? "https://raw.githubusercontent.com/noobshole/svalin-index/main/editions";
+const JUP = "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN";
 
 const failures = [];
 
@@ -85,6 +86,19 @@ await check(`Svalin Index is fresh (under ${MAX_INDEX_AGE_HOURS} hours)`, async 
   const hours = (Date.now() - Date.parse(index.generatedAt)) / 3_600_000;
   assert(hours < MAX_INDEX_AGE_HOURS, `the latest edition is ${hours.toFixed(1)} hours old`);
   assert(Array.isArray(index.rows) && index.rows.length > 1_000, `only ${index.rows?.length ?? 0} tokens in the edition`);
+});
+
+// The free Solana sell check on a coin with deep pools. On 16 Dec 2026 a missing USDC price made every
+// sell check answer 503, and nothing here noticed. JUP must come back "allow": an error, or a block,
+// means the check or its data broke.
+await check("The Solana sell check answers (JUP allow)", async () => {
+  const response = await get(`${API}/v1/demo/sell/${JUP}`);
+  // The free limit is per visitor; a runner that used it up still proves the route is up.
+  if (response.status === 429) return console.log("      (free limit reached for this runner)");
+  const body = await response.text();
+  assert(response.status === 200, `the sell check returned ${response.status}: ${body.slice(0, 160)}`);
+  const sale = JSON.parse(body);
+  assert(sale.verdict === "allow", `JUP came back "${sale.verdict}", with $${Math.round(sale.realMoneyUsd ?? 0)} of real money`);
 });
 
 // A stolen publishing key could put a forged edition on NEAR before the robot does. Vaults trust an
