@@ -13,7 +13,7 @@
   "devDependencies": {
     "turbo": "^2.11.7",
     "typescript": "^5.8.3",
-    "vite": "^8.4.2"
+    "vite": "^8.3.7"
   },
   "pnpm": {
     "onlyBuiltDependencies": [

@@ -30,7 +30,7 @@ importers:
         specifier: ^5.8.3
         version: 5.9.3
       vite:
-        specifier: ^8.4.2
+        specifier: ^8.3.7
         version: 8.4.2(@types/node@22.19.17)(esbuild@0.28.2)(jiti@1.21.7)(tsx@4.23.15)
 
   apps/api:
