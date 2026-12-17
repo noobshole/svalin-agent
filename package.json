@@ -12,7 +12,8 @@
   },
   "devDependencies": {
     "turbo": "^2.11.7",
-    "typescript": "^5.8.3"
+    "typescript": "^5.8.3",
+    "vite": "^8.4.2"
   },
   "pnpm": {
     "onlyBuiltDependencies": [
@@ -27,6 +28,8 @@
       "qs": "^6.16.1",
       "cross-spawn": "^7.1.0",
       "ws": "^8.23.0",
+      "vite": "^8.3.7",
+      "semver": "^7.8.6",
       "follow-redirects": "^1.16.2",
       "@modelcontextprotocol/sdk>hono": "^4.13.19",
       "@modelcontextprotocol/sdk>@hono/node-server": "^2.1.9",
