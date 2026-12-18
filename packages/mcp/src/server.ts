@@ -17,7 +17,7 @@ const addressInput = {
 
 type ToolResult = { content: { type: "text"; text: string }[]; isError?: boolean };
 
-export const VERSION = "1.0.0";
+export const VERSION = "1.0.1";
 
 export function createSvalinMcpServer(client: SvalinClient) {
   const server = new McpServer(
