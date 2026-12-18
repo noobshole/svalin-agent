@@ -268,3 +268,5 @@ export const NEAR_TOKEN_FACTS: Readonly<Record<string, NearTokenFact>> = {
 export function categoriseToken(chain: SupportedChainKey, address: string): AssetCategory {
   return lookupToken(chain, address)?.category ?? "long-tail";
 }
+
+export { lookupIssuedToken, SOLANA_ISSUED_TOKENS, SOLANA_ISSUERS, type IssuedKind, type IssuedToken, type SolanaIssuer } from "./issuers.js";

@@ -532,7 +532,7 @@ export function openApiDocument(config: AppConfig) {
           summary: "Free Solana sell check: what selling a token would really fetch, and whether its issuer can stop the sale.",
           description:
             "Counts only the SOL, USDC and USDT a seller can reach in the token's pools that are at least a day old and traded in the last 24 hours, directly or through one other token, priced once per answer. " +
-            "Reads the issuer's powers (freeze, mint, permanent delegate, transfer fee and hook, pause) from the mint on Solana. Pool data from CoinGecko, compared with what each pool's own accounts on Solana hold, so money that has left a pool is not counted.",
+            "Reads the issuer's powers (freeze, mint, permanent delegate, transfer fee and hook, pause) from the mint on Solana. When CoinGecko lists the token under a known issuer of tokenized assets and that issuer's keys hold every power, listedIssuer names it and its powers are reasons marked info, which never change the verdict. Pool data from CoinGecko, compared with what each pool's own accounts on Solana hold, so money that has left a pool is not counted.",
           tags: ["free"],
           parameters: [{ ...addressParam, name: "mint", description: "The token's mint address on Solana." }],
           responses: {

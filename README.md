@@ -118,7 +118,7 @@ Each step needs no account and no key.
 6. **The tests pass.**
 
    ```bash
-   pnpm install && pnpm build && pnpm test    # 349 API, 38 MCP and 5 website tests
+   pnpm install && pnpm build && pnpm test    # 358 API, 39 MCP and 5 website tests
    cd guard && cargo test                     # 201 tests: the vault, the registry, the check program
    ```
 
@@ -221,7 +221,7 @@ need a free [Helius](https://dashboard.helius.dev) key in `.env`.
 | `apps/web` | Next.js website: the scan (payee check and risk report in one), the Index, Guard, docs and pricing |
 | `packages/mcp` | `svalin-mcp`: MCP server with an auto-paying x402 client and hard spend caps |
 | `packages/shared` | Zod schemas shared by the API, the website and the MCP server |
-| `packages/chain-config` | Chains, x402 networks, facilitators, curated token registry |
+| `packages/chain-config` | Chains, x402 networks, facilitators, curated token registry, known issuers of tokenized assets |
 | `guard` | Svalin Guard: the vault, the ratings registry, the check program, the vault page, the exams |
 | `docs/` | Risk methodology and deployment guide |
 
@@ -264,7 +264,9 @@ curl https://svalin-api.noobshole.workers.dev/v1/demo/sell/JUPyiwrYJFskUPiHa7hke
 
 The answer has a verdict with reasons, the real money against the listed liquidity, what $1K, $10K
 and $100K would fetch, the issuer's powers, and every pool read, each counted or left out with the
-reason. Agents get it as the free `svalin_sell_check` tool in `svalin-mcp`. The rules are one pure
+reason. For a tokenized stock, fund or stablecoin from an issuer CoinGecko lists, whose keys hold
+every power, it names the issuer and lists those powers as info that never changes the verdict.
+Agents get it as the free `svalin_sell_check` tool in `svalin-mcp`. The rules are one pure
 function, documented in [the methodology](docs/RISK_METHODOLOGY.md#solana-sell-check).
 
 ### How CoinGecko API is used
@@ -282,7 +284,11 @@ function, documented in [the methodology](docs/RISK_METHODOLOGY.md#solana-sell-c
   the last hour but leaves out now is still read by its address, in the same balance call, and
   marked `remembered`, because the list now and then drops a pool for a while. The CoinGecko
   reader is one file, [`apps/api/src/sell/coingecko.ts`](apps/api/src/sell/coingecko.ts). Nothing
-  else depends on CoinGecko's formats.
+  else an answer uses depends on CoinGecko's formats.
+- Ahead of time, not per answer, `/coins/categories/list`, `/coins/markets?category=` and
+  `/coins/list?include_platform=true` build the list of tokens CoinGecko files under known issuers
+  of tokenized assets, such as xStocks and Ondo
+  ([`scripts/solana-issuers.mjs`](packages/chain-config/scripts/solana-issuers.mjs)).
 
 ### How Solana is used
 
@@ -304,6 +310,8 @@ before it.
 - **The rules and the CoinGecko reader.** [`apps/api/src/sell`](apps/api/src/sell), with tests in
   [`sell.test.ts`](apps/api/test/sell.test.ts).
 - **The agent tool.** `svalin_sell_check` in [`svalin-mcp`](packages/mcp).
+- **Listed issuers.** A tokenized stock, fund or stablecoin from an issuer CoinGecko lists gets its
+  issuer's powers as info, which never changes the verdict, and an unlisted copy keeps its cautions.
 - **The payee check.** On Solana it now blocks trading pools and the burn address, and cautions on an
   address a program controls.
 - **The website.** The verdict on the [Scan page](https://svalin.noobshole.workers.dev/scan) and

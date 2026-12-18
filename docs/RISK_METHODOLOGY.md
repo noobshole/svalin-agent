@@ -360,7 +360,7 @@ in its reasons. The paid check does.
 
 ## Solana sell check
 
-`GET /v1/demo/sell/{mint}` (version `2026-12.4`, `apps/api/src/sell/`) answers one question about a
+`GET /v1/demo/sell/{mint}` (version `2026-12.5`, `apps/api/src/sell/`) answers one question about a
 Solana token: if I sell it now, what would I really get, and can anyone stop me? It is free, with
 its own daily allowance (30 per visitor) apart from the other free calls. The rules are one pure
 function (`engine.ts`). Two readers gather its inputs, each answer carries the time and the Solana
@@ -433,6 +433,24 @@ otherwise the higher of the two), transfer hook, pausable, non-transferable and 
 state (frozen). A fee or hook that is configured but switched off still counts, because its
 authority can switch it on.
 
+**Listed issuers of tokenized assets.** Tokenized stocks, funds, pre-IPO stocks and stablecoins
+are issued with these powers. On a token nobody stands behind, the same powers can trap a buyer,
+so the check has to know who holds them, and a name or a key alone proves nothing: anyone can name
+a token after a company, and anyone can hand their own token's powers to another's keys after
+minting it. A token counts as a listed issuer's when CoinGecko lists its mint in that issuer's
+category (`packages/chain-config`, built by `scripts/solana-issuers.mjs`: on 18 December 2026,
+690 tokens from xStocks, Backpack Securities, PreStocks, Ondo, Paxos, Securitize, Tessera, Remora
+Markets and Republic) and every power on the mint is held by a key that issuer uses for its listed
+tokens. Then the powers it could use later (freeze, take back, pause, mint, add a hook or a fee)
+and a transfer fee, whose cost every amount already includes, are reasons marked `info`, and the
+answer names the issuer in `listedIssuer`. What acts on every transfer now still counts: paused or
+non-transferable is a block, a running transfer hook or accounts frozen by default a caution. A
+listed token with a power held by a key its issuer's other tokens do not use gets the caution
+`issuer-keys-changed` and the plain rules. A token CoinGecko does not list, whose powers to
+freeze, take or pause are held by a listed issuer's keys, gets the plain rules and an `info`
+reason that says so. Reasons marked `info` never change the verdict; an agent weighs them by its
+own rules, for example on whether it may hold tokenized stocks at all.
+
 **Look-alike symbols.** Anyone can name a Solana token anything. The symbol is folded the way a
 reader sees it: NFKC (full-width and mathematical letters), then Cyrillic, Greek, Armenian,
 Cherokee and small-capital letters that read as Latin ones, and 0, 1 and 5 as O, I and S. If it
@@ -447,8 +465,9 @@ imitates that one.
 | The judged sale ($1,000, or `?amountUsd=`) keeps under half its value | block |
 | It keeps under 95% | caution |
 | A plain copy of a known token's symbol, with a different mint | caution |
-| A freeze authority, a permanent delegate, a pause authority, a transfer hook, a transfer fee, accounts frozen by default, or a mint authority | caution each |
-| A configured transfer hook or fee that is switched off, while its authority remains | caution |
+| A freeze authority, a permanent delegate, a pause authority, a transfer hook, a transfer fee, accounts frozen by default, or a mint authority | caution each; for a listed issuer's token, info, except a running hook and accounts frozen by default |
+| A configured transfer hook or fee that is switched off, while its authority remains | caution; info for a listed issuer's token |
+| A token CoinGecko lists under an issuer, with a power held by a key that issuer's other tokens do not use | caution |
 | Most of the judged sale goes through another token, and without it the sale would keep under 95% | caution |
 | Nobody sold into the counted pools in the last 24 hours | caution |
 | More real money in uncounted pools (idle, or under a day old) than in counted ones, and at least $1,000 | caution; for new pools it also says what the judged sale would fetch from them now |
@@ -513,4 +532,7 @@ in a day, and which a real route sold for less than a cent on 3 December (block)
   pools and the burn address, and cautions on addresses a program controls. The Solana sell check is versioned
   apart too: 2026-12.2 keeps reading a pool CoinGecko listed for the token in the last hour, and 2026-12.3
   counts pools paired with another token that sells for money, and holds each pool against its own
-  vaults on Solana. 2026-12.4 drops a transfer fee the token has already replaced.
+  vaults on Solana. 2026-12.4 drops a transfer fee the token has already replaced. 2026-12.5 lists
+  the powers of a listed issuer of tokenized assets as information.
+- The issuer list is only as fresh as its last build: a token an issuer launched since, or one
+  CoinGecko does not list, gets the plain rules until the list is built again.
