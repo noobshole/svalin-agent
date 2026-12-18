@@ -3,7 +3,7 @@
   "name": "io.github.noobshole/svalin-mcp",
   "title": "Svalin",
   "description": "Svalin checks the payee, the token and the wallet before an AI agent pays, on NEAR and Solana.",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "websiteUrl": "https://github.com/noobshole/svalin-agent",
   "repository": {
     "url": "https://github.com/noobshole/svalin-agent",
@@ -14,7 +14,7 @@
     {
       "registryType": "npm",
       "identifier": "svalin-mcp",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "transport": {
         "type": "stdio"
       },
