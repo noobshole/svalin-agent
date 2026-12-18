@@ -4,7 +4,7 @@ import { z } from "zod";
  * The Solana sell check answers "if I sell this token now, what would I really get, and can the
  * issuer stop me?". It is live, not an edition, so it is versioned on its own.
  */
-export const SOLANA_SELL_VERSION = "2026-12.4";
+export const SOLANA_SELL_VERSION = "2026-12.5";
 
 /** Money a Solana token can be sold for, by mint address, never by name: wrapped SOL, USDC and USDT. */
 export const SOLANA_SELL_MONEY = {
@@ -71,10 +71,22 @@ export const issuerPowersSchema = z.object({
   frozenByDefault: z.boolean(),
 });
 
+/** `info` is a fact that never changes the verdict, such as a power a listed issuer of tokenized assets keeps. */
 export const sellReasonSchema = z.object({
   code: z.string(),
-  severity: z.enum(["block", "caution"]),
+  severity: z.enum(["block", "caution", "info"]),
   message: z.string(),
+});
+
+/**
+ * The issuer, when CoinGecko lists the token under a known issuer of tokenized assets and every power
+ * on its mint is held by that issuer's keys. Its powers are then information, not cautions.
+ */
+export const listedIssuerSchema = z.object({
+  name: z.string(),
+  kind: z.enum(["stock", "fund", "pre-ipo", "stablecoin", "commodity", "asset"]),
+  /** The CoinGecko category that lists it. */
+  category: z.string(),
 });
 
 export const sellQuoteSchema = z.object({
@@ -117,6 +129,8 @@ export const solanaSellCheckSchema = z.object({
   /** Sales of this token into the counted pools in the last 24 hours: proof that selling works. */
   sells24h: z.number().int().nonnegative(),
   issuer: issuerPowersSchema,
+  /** Read as null from an answer made before 2026-12.5, so a page and the API can be deployed a minute apart. */
+  listedIssuer: listedIssuerSchema.nullable().default(null),
   pools: z.array(sellPoolSchema),
   data: z.object({
     /** When the pool data was read from CoinGecko, and at which Solana slot the mint was read. */
@@ -136,5 +150,7 @@ export type SellMoney = z.infer<typeof sellMoneySchema>;
 export type SellPool = z.infer<typeof sellPoolSchema>;
 export type IssuerPowers = z.infer<typeof issuerPowersSchema>;
 export type SellReason = z.infer<typeof sellReasonSchema>;
+export type ListedIssuer = z.infer<typeof listedIssuerSchema> | null;
+export type IssuedKind = z.infer<typeof listedIssuerSchema>["kind"];
 export type SellQuote = z.infer<typeof sellQuoteSchema>;
 export type SolanaSellCheck = z.infer<typeof solanaSellCheckSchema>;

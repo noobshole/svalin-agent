@@ -20,6 +20,7 @@ export const sellVerdictStyle: Record<SolanaSellCheck["verdict"], { label: strin
 const severityStyle: Record<SolanaSellCheck["reasons"][number]["severity"], { label: string; text: string }> = {
   block: { label: "Block", text: "text-riskHigh" },
   caution: { label: "Caution", text: "text-riskMedium" },
+  info: { label: "Info", text: "text-mutedForeground" },
 };
 
 const leftOutLabel: Record<Exclude<SellPool["leftOut"], "no-money" | undefined>, string> = {
@@ -41,6 +42,7 @@ const POOLS_SHOWN = 6;
 /** One sentence for the verdict, shown under the address on the scan page. */
 export function sellSummary(sell: SolanaSellCheck) {
   const sale = formatUsd(sell.judgedSaleUsd);
+  if (sell.verdict === "allow" && sell.listedIssuer) return `A ${sale} sale keeps most of its value. ${sell.listedIssuer.name} keeps the powers listed below, as issuers of tokens like this do.`;
   if (sell.verdict === "allow") return `A ${sale} sale keeps most of its value, and nothing found lets the issuer stop it.`;
   if (sell.verdict === "caution") return `A ${sale} sale works today. Read the reasons before you rely on it.`;
   const blocks = sell.reasons.filter((reason) => reason.severity === "block");

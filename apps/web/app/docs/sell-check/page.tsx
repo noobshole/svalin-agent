@@ -38,6 +38,7 @@ export default function SellCheckDocsPage() {
         </li>
         <li>Allow means none of these was found.</li>
       </ul>
+      <p>Reasons marked info are facts that never change the answer, such as the powers a listed issuer of tokenized stocks keeps.</p>
 
       <h2 id="money">Real money and listed liquidity</h2>
       <p>
@@ -68,6 +69,13 @@ export default function SellCheckDocsPage() {
         The token’s mint is read from Solana itself, at a slot the answer names. It shows whether the issuer can create more of the token, freeze a holder’s
         tokens, move tokens out of any account, pause every transfer, or run a program of its own on every transfer. A transfer fee is taken off every amount
         the check quotes. A fee or a transfer program that is set up but switched off still counts, because the issuer can switch it on.
+      </p>
+      <p>
+        Tokenized stocks, funds, pre-IPO stocks and stablecoins are issued with these powers. On a token nobody stands behind, the same powers can trap a
+        buyer. So the check asks who holds them. When CoinGecko lists the token under a known issuer, such as xStocks, Ondo or Paxos, and every power on its
+        mint is held by that issuer’s own keys, the answer names the issuer and lists the powers as info. The verdict then rests on the market, and on
+        anything that stops transfers now, such as a pause. A name proves nothing, and neither do keys alone, since anyone can hand their token’s powers to
+        another’s keys. A token missing from CoinGecko’s list gets the usual rules.
       </p>
 
       <h2 id="lookalikes">Tokens dressed as others</h2>

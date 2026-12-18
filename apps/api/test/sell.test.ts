@@ -1,4 +1,5 @@
 import { SOLANA_SELL_VERSION, saleLoss, solanaSellCheckSchema, type SellMoney } from "@svalin-agent/shared";
+import { SOLANA_ISSUED_TOKENS, SOLANA_ISSUERS, lookupIssuedToken } from "@svalin-agent/chain-config";
 import { describe, expect, it, vi } from "vitest";
 
 import { createApp } from "../src/app.js";
@@ -913,5 +914,85 @@ describe("GET /v1/demo/sell/{mint}", () => {
     expect(large.reasons[0].code).toBe("costly-exit");
     expect(large.exit.quotes.map((quote: { saleUsd: number }) => quote.saleUsd)).toEqual([1_000, 10_000, 50_000, 100_000]);
     expect(read).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("tokenized assets from a listed issuer (18 Dec 2026)", () => {
+  // Real mints and keys, read from Solana on 18 Dec 2026.
+  const NVDAX = "Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh";
+  const ANTHRP = "Pren1FvFX6J3E4kXhJuCiAD5aDmGEb7qJRncwA8Lkhw";
+  const ANT = "ANTBTZQ1EUuTxUs3tfeampxdqTWPHmwyJmcWj4xoAyNe";
+  const XSTOCKS = { freezeAuthority: "91XxqBuCppj6vL9zTqjB651Fb6GoNgv2NU4o7aAueZ8c", pauseAuthority: "91XxqBuCppj6vL9zTqjB651Fb6GoNgv2NU4o7aAueZ8c", permanentDelegate: "FKyWvdEc677LgDJj7aZaPuq2GAe2RCcdqmk3R2NcoxPC", mintAuthority: "7pt9tkctJPK7PPNQJ77GKg8ZffSF6QxoMiCFYHxrtaCj" };
+  const PRESTOCKS_KEY = "WV9PJN7XTmTLVwbutCLFxp8TyePee6Xq5mRq6Fti5Wc";
+  const BACKPACK_KEY = "2cVYpagTt7ZGc3mmTXBa7fAznUtx5DUu6aCq8uVDaf4a";
+  const STRANGER = "FB2Fqm9GYvYi8FPfDMQ95NzRTGuuJxdH6a5fpT9oUvsw";
+
+  const tokenSale = (mint: string, facts: Partial<MintFacts>, pools = [pool({ baseMint: mint })]) =>
+    assessSale({ ...inputs(pools, { program: "spl-token-2022", ...facts }), mint });
+  const info = (result: { reasons: { code: string; severity: string }[] }) => result.reasons.filter((reason) => reason.severity === "info").map((reason) => reason.code);
+
+  it("lists a listed issuer's powers as information, so a tokenized stock with a working market gets allow", () => {
+    const result = tokenSale(NVDAX, { ...XSTOCKS, transferHookAuthority: XSTOCKS.freezeAuthority });
+    expect(result.verdict).toBe("allow");
+    expect(result.listedIssuer).toEqual({ name: "xStocks", kind: "stock", category: "BackedFi xStocks Ecosystem" });
+    expect(info(result)).toEqual(["listed-issuer", "can-freeze", "can-take", "can-pause", "can-add-hook", "can-mint"]);
+    expect(result.reasons.find((reason) => reason.code === "can-freeze")!.message).toBe("xStocks can freeze any holder's tokens, which stops a sale.");
+    // Every power stays in the answer, with who holds it.
+    expect(result.issuer.permanentDelegate).toBe(XSTOCKS.permanentDelegate);
+  });
+
+  it("keeps a listed issuer's transfer fee in every amount, as information (ANTHRP, 1%)", () => {
+    const keys = { freezeAuthority: PRESTOCKS_KEY, permanentDelegate: PRESTOCKS_KEY, pauseAuthority: PRESTOCKS_KEY, mintAuthority: PRESTOCKS_KEY, transferFeeAuthority: PRESTOCKS_KEY };
+    const result = tokenSale(ANTHRP, { ...keys, transferFeePct: 1 });
+    expect(result.verdict).toBe("allow");
+    expect(result.listedIssuer?.kind).toBe("pre-ipo");
+    expect(info(result)).toContain("transfer-fee");
+    expect(result.exit.quotes[0]!.fetchesUsd).toBeLessThan(990);
+  });
+
+  it("still blocks what stops transfers now, and still cautions on the market", () => {
+    expect(tokenSale(NVDAX, { ...XSTOCKS, paused: true }).verdict).toBe("block");
+    const frozen = tokenSale(NVDAX, { ...XSTOCKS, frozenByDefault: true });
+    expect(frozen.verdict).toBe("caution");
+    expect(frozen.reasons[0]!.code).toBe("frozen-by-default");
+    const thin = tokenSale(NVDAX, XSTOCKS, [pool({ baseMint: NVDAX }, 5)]);
+    expect(thin.verdict).toBe("block");
+    expect(thin.reasons[0]!.code).toBe("thin");
+    expect(thin.listedIssuer?.name).toBe("xStocks");
+  });
+
+  it("counts every power when a key the issuer's other tokens do not use holds one", () => {
+    const result = tokenSale(NVDAX, { ...XSTOCKS, mintAuthority: STRANGER });
+    expect(result.verdict).toBe("caution");
+    expect(result.listedIssuer).toBeNull();
+    expect(result.reasons[0]!.code).toBe("issuer-keys-changed");
+    expect(result.reasons.find((reason) => reason.code === "can-mint")!.severity).toBe("caution");
+    expect(info(result)).toEqual([]);
+  });
+
+  it("never trusts keys alone: a token CoinGecko does not list keeps its cautions, with a note on whose keys they are", () => {
+    // ANT: Backpack Securities' keys, but CoinGecko does not list it. A copy can hand its powers to anyone's keys after minting.
+    const result = tokenSale(ANT, { freezeAuthority: BACKPACK_KEY, permanentDelegate: BACKPACK_KEY, pauseAuthority: BACKPACK_KEY, mintAuthority: STRANGER });
+    expect(result.verdict).toBe("caution");
+    expect(result.listedIssuer).toBeNull();
+    expect(info(result)).toEqual(["keys-of-issuer"]);
+    expect(result.reasons.at(-1)!.message).toContain("Backpack Securities");
+    expect(result.reasons.filter((reason) => reason.severity === "caution").map((reason) => reason.code)).toEqual(["can-freeze", "can-take", "can-pause", "can-mint"]);
+    // A plain token with no issuer behind its keys gets no note at all.
+    expect(info(sale([pool()], { freezeAuthority: STRANGER }))).toEqual([]);
+  });
+
+  it("keeps a list where every mint and key is a real address and every token names an issuer", () => {
+    expect(Object.keys(SOLANA_ISSUED_TOKENS).length).toBeGreaterThan(600);
+    for (const [mint, [index]] of Object.entries(SOLANA_ISSUED_TOKENS)) {
+      expect(base58Bytes(mint)).toBe(32);
+      expect(SOLANA_ISSUERS[index]).toBeDefined();
+    }
+    for (const issuer of SOLANA_ISSUERS) {
+      expect(issuer.keys.length).toBeGreaterThan(0);
+      for (const key of issuer.keys) expect(base58Bytes(key)).toBe(32);
+    }
+    // Money is never a token to sell.
+    for (const money of [SOL, USDC, USDT]) expect(lookupIssuedToken(money)).toBeUndefined();
   });
 });
