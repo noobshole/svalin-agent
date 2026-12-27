@@ -1,8 +1,8 @@
 /**
  * Reads a Solana token's pools from CoinGecko's onchain API (GeckoTerminal). With an API key it
  * calls CoinGecko's keyed API, without one GeckoTerminal's public API (fine on this PC, often
- * refused from Cloudflare). This is the one part of the sell check S-3 replaces with pools read from
- * Solana itself, so nothing else depends on CoinGecko's shapes.
+ * refused from Cloudflare). exchange-pools.ts reads the same pools without it, and nothing outside this
+ * file depends on CoinGecko's shapes.
  */
 import { SOLANA_SELL_MONEY, type SellMoney } from "@svalin-agent/shared";
 
@@ -43,10 +43,15 @@ export type TokenPools = {
   symbol: string | null;
   name: string | null;
   pools: PoolSnapshot[];
+  /** Exchanges that did not answer, so their pools are missing. */
+  unread?: string[];
 };
 
 export interface PoolReader {
-  tokenPools(mint: string): Promise<TokenPools>;
+  /** The token's pools. `through` asks less, for a token another one is only sold through. */
+  tokenPools(mint: string, role?: "token" | "through"): Promise<TokenPools>;
+  /** Pools that take more calls to find, for a token whose first pools cannot carry a usual sale. */
+  morePools?(mint: string): Promise<PoolSnapshot[]>;
   /** Pools by address, read fresh with both sides' balances, as seen from the token `mint`. */
   readPools(addresses: string[], mint: string): Promise<Map<string, PoolSnapshot>>;
   moneyPrices(): Promise<Record<SellMoney, number>>;

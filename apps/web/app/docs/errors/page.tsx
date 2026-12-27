@@ -37,7 +37,7 @@ const STATUSES: { status: string; codes: string[]; meaning: ReactNode }[] = [
   { status: "502", codes: ["upstream_unavailable", "upstream_error"], meaning: "A data provider did not answer. Try again in a minute." },
   {
     status: "503",
-    codes: ["upstream_rate_limited", "payments_not_configured", "facilitator_unavailable", "keys_unavailable", "checkout_busy", "index_unavailable", "proofs_unavailable", "pool_data_unavailable", "pool_data_rate_limited", "trial_not_started", "renewal_not_recorded"],
+    codes: ["upstream_rate_limited", "payments_not_configured", "facilitator_unavailable", "keys_unavailable", "checkout_busy", "index_unavailable", "proofs_unavailable", "pool_data_unavailable", "pool_data_rate_limited", "busy", "trial_not_started", "renewal_not_recorded"],
     meaning:
       "A service is busy or not available. Try again shortly. One code is different. With renewal_not_recorded your payment went through and is credited by hand, so do not pay again.",
   },

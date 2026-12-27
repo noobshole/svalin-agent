@@ -90,6 +90,13 @@ export type SolanaPoolProgram = {
   vaults: readonly [number, number] | null;
   /** The pool keeps its SOL in its own account instead of a vault. */
   holdsNativeSol?: true;
+  /**
+   * Where a pool account names its two tokens, for finding a token's pools on Solana, the one a new
+   * token usually sits at first. Set only for exchanges without a free pool list.
+   */
+  mints?: readonly number[];
+  /** Where a pool account records its size (a u64), to rank a token's many pools before reading what they hold. */
+  size?: number;
 };
 
 /**
@@ -99,21 +106,21 @@ export type SolanaPoolProgram = {
  * token account. Exchanges that do neither, or had no trades, are left out.
  */
 export const SOLANA_POOL_PROGRAMS: Readonly<Record<string, SolanaPoolProgram>> = {
-  pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA: { name: "PumpSwap", vaults: [139, 171] },
+  pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA: { name: "PumpSwap", vaults: [139, 171], mints: [43, 75], size: 203 },
   "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P": { name: "pump.fun", vaults: null, holdsNativeSol: true },
   "675kPX9MHTjS2zt1qfr1NYHuzeLXfQM9H24wFSUt1Mp8": { name: "Raydium", vaults: [336, 368] },
   CPMMoo8L3F4NbTegBCKVNunggL7H1ZpdTHKxQB5qKP1C: { name: "Raydium CPMM", vaults: [72, 104] },
   CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK: { name: "Raydium CLMM", vaults: [137, 169] },
   LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo: { name: "Meteora DLMM", vaults: [152, 184] },
   cpamdpZCGKUy5JxQXB4dcpGPiikHawvSWAd6mEn1sGG: { name: "Meteora DAMM v2", vaults: [232, 264] },
-  dbcij3LWUppWqq96dh6gJWwBifmcGfLSB5D4DuSMaqN: { name: "Meteora DBC", vaults: [168, 200] },
-  dPro1D5wiqnGMH8vMDG23jh35btTHoWdyqXjqkqxe8n: { name: "Meteora DLMM Pro", vaults: [72, 104] },
+  dbcij3LWUppWqq96dh6gJWwBifmcGfLSB5D4DuSMaqN: { name: "Meteora DBC", vaults: [168, 200], mints: [136] },
+  dPro1D5wiqnGMH8vMDG23jh35btTHoWdyqXjqkqxe8n: { name: "Meteora DLMM Pro", vaults: [72, 104], mints: [8, 40] },
   whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc: { name: "Orca", vaults: [133, 213] },
-  HpNfyc2Saw7RKkQd8nEL4khUcuPhQ7WwY1B2qjx8jxFq: { name: "PancakeSwap", vaults: [137, 169] },
+  HpNfyc2Saw7RKkQd8nEL4khUcuPhQ7WwY1B2qjx8jxFq: { name: "PancakeSwap", vaults: [137, 169], mints: [73, 105] },
   MNFSTqtC93rEfYHB6hF82sKdZpUDFWkViLByLd1k1Ms: { name: "Manifest", vaults: [80, 112] },
-  REALQqNEomY6cQGZJUGwywTBD2UmDT32rZcNnfxQ5N2: { name: "Byreal", vaults: [137, 169] },
-  ZERor4xhbUycZ6gb9ntrhqscUcZmAbQDjEAtCf4hbZY: { name: "ZeroFi", vaults: [136, 200] },
-  LanMV9sAd7wArD4vJFi2qDdfnVhFxYSUg6eADduJ3uj: { name: "Raydium LaunchLab", vaults: [269, 301] },
+  REALQqNEomY6cQGZJUGwywTBD2UmDT32rZcNnfxQ5N2: { name: "Byreal", vaults: [137, 169], mints: [73, 105] },
+  ZERor4xhbUycZ6gb9ntrhqscUcZmAbQDjEAtCf4hbZY: { name: "ZeroFi", vaults: [136, 200], mints: [72, 104] },
+  LanMV9sAd7wArD4vJFi2qDdfnVhFxYSUg6eADduJ3uj: { name: "Raydium LaunchLab", vaults: [269, 301], mints: [205, 237] },
   FUTARELBfJfQ8RDGhg1wdhddq1odMAJUePHFuBYfUxKq: { name: "MetaDAO", vaults: [221, 253] },
   FLUXubRmkEi2q6K3Y9kBPg9248ggaZVsoSFhtJHSrm1X: { name: "FluxBeam", vaults: [35, 67] },
   DSwpgjMvXhtGn6BsbqmacdBZyfLj6jSWf3HJpdJtmg6N: { name: "DexLab", vaults: [35, 67] },

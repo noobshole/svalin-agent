@@ -61,7 +61,8 @@ export default function SellCheckDocsPage() {
         whatever it lists.
       </p>
       <p>
-        A token whose pools are all under a day old is blocked. The answer says what a sale would fetch from them now, and why that can change in a moment.
+        Where an exchange does not say when a pool opened, the check asks Solana whether the pool was in use a day ago. A few minutes past the full day it can
+        still count as new. A token whose pools are all under a day old is blocked. The answer says what a sale would fetch from them now, and why that can change in a moment.
       </p>
 
       <h2 id="issuer">What the issuer can do</h2>
@@ -92,17 +93,17 @@ export default function SellCheckDocsPage() {
         <Link href="/docs/mcp">MCP server</Link>. It is free, 30 checks a day per visitor, apart from the other free calls.
       </p>
       <p>
-        Powered by{" "}
+        The pools come from the lists of Meteora, Raydium and Orca and from Solana itself, or from the{" "}
         <a href="https://www.coingecko.com/en/api" rel="noreferrer" target="_blank">
           CoinGecko API
         </a>
-        . Pools are read at most two minutes before the answer, and every answer carries the time they were read and the Solana slot its mint was read at.
+        , and every answer names its source. If an exchange is down and the rest cannot carry the sale, the check says so and gives no verdict. Pools are read at most two minutes before the answer, and every answer carries the time they were read and the Solana slot its mint was read at.
       </p>
 
       <h2 id="limits">What it cannot see</h2>
       <ul>
         <li>
-          It reads the 20 busiest pools listed for a token, treats concentrated pools as simple ones, and leaves out the pools’ own trading fees. Compared with
+          It reads at most 30 of a token’s pools, treats concentrated pools as simple ones, and leaves out the pools’ own trading fees. Compared with
           live swap routes on 13 December 2026, a $1,000 sale came within 5% of the route for all 36 trending tokens it counted money for, and within 2% for 32 of
           them. Larger sales can be further off.
         </li>

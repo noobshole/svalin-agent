@@ -29,6 +29,7 @@ import { keyPlans, llmsTxt, openApiDocument, paidRoutes, paymentNetworks, proOff
 import type { AppConfig } from "./env.js";
 import { createClientIpResolver } from "./lib/client-ip.js";
 import { ApiError } from "./lib/errors.js";
+import { Pace, Places } from "./lib/fetch.js";
 import {
   KeyStoreCore,
   MemoryStorage,
@@ -61,6 +62,7 @@ import { assessRecipient } from "./risk/check.js";
 import { buildRiskReport } from "./risk/engine.js";
 import { CoinGeckoPools } from "./sell/coingecko.js";
 import { assessSale, type SellInputs } from "./sell/engine.js";
+import { ExchangePools } from "./sell/exchange-pools.js";
 import { base58Bytes } from "./sell/mint.js";
 import { SolanaSellChecker } from "./sell/sell-check.js";
 import { ChainRouterSource } from "./sources/chain-router-source.js";
@@ -95,7 +97,7 @@ export type AppDependencies = {
   keyStore?: KeyStore;
   /** Looks up Pro payments on-chain; tests inject their own. */
   proPayments?: ProPaymentFinder;
-  /** Reads what the Solana sell check needs (CoinGecko pools, Solana mints); tests inject their own. */
+  /** Reads what the Solana sell check needs (pools, and Solana mints and vaults); tests inject their own. */
   sellChecker?: Pick<SolanaSellChecker, "read">;
   /** The sell check's own free budget, apart from the shared free calls; in memory by default. */
   sellLimiter?: DemoLimiter;
@@ -201,9 +203,14 @@ export function createApp(config: AppConfig, deps: AppDependencies = {}) {
       forwardingSecret: config.demo.forwardingSecret,
     });
 
-  const sellChecker =
-    deps.sellChecker ??
-    new SolanaSellChecker(new CoinGeckoPools(config.sell.coingeckoApiKey), new HeliusPortfolioSource(config.sell.solanaRpcUrl));
+  // Helius's free plan allows 10 calls a second, 5 of them pool searches; a sell check can need 30.
+  // Each kind has its own share: in one queue, searches held up behind other calls would leave it in a bunch.
+  const [searches, others] = [new Pace(4), new Pace(5)];
+  const sellChain = new HeliusPortfolioSource(config.sell.solanaRpcUrl, undefined, undefined, undefined, (method) => (method === "getProgramAccounts" ? searches : others).turn());
+  // One check can use ten searches, so more than four at once would keep everyone waiting.
+  const sellPlaces = new Places(config.sell.poolsFrom === "exchanges" ? 4 : Number.POSITIVE_INFINITY, 10_000);
+  const sellPools = config.sell.poolsFrom === "exchanges" ? new ExchangePools(sellChain) : new CoinGeckoPools(config.sell.coingeckoApiKey);
+  const sellChecker = deps.sellChecker ?? new SolanaSellChecker(sellPools, sellChain, undefined, undefined, config.sell.poolsFrom);
   const sellLimiter = deps.sellLimiter ?? new DemoRateLimiter(config.sell.perDay, config.sell.perDayGlobal);
   const sellCache = new TtlCache<SellInputs>(SELL_CACHE_MS);
 
@@ -491,7 +498,7 @@ export function createApp(config: AppConfig, deps: AppDependencies = {}) {
       throw new ApiError(429, "sell_limit_reached", `You have used today's ${config.sell.perDay} free sell checks. They come back at 00:00 UTC.`);
     }
     // The readings are reused for a minute; the rules run for each request's own sale size.
-    return c.json(assessSale(await sellCache.getOrCompute(mint, () => sellChecker.read(mint)), saleUsd));
+    return c.json(assessSale(await sellCache.getOrCompute(mint, () => sellPlaces.run(() => sellChecker.read(mint))), saleUsd));
   });
 
   /* --------------------------------- paid ---------------------------------- */
