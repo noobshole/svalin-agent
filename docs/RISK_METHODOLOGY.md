@@ -360,25 +360,51 @@ in its reasons. The paid check does.
 
 ## Solana sell check
 
-`GET /v1/demo/sell/{mint}` (version `2026-12.5`, `apps/api/src/sell/`) answers one question about a
+`GET /v1/demo/sell/{mint}` (version `2026-12.6`, `apps/api/src/sell/`) answers one question about a
 Solana token: if I sell it now, what would I really get, and can anyone stop me? It is free, with
 its own daily allowance (30 per visitor) apart from the other free calls. The rules are one pure
 function (`engine.ts`). Two readers gather its inputs, each answer carries the time and the Solana
 slot they were read at, and the readings are reused for one minute.
 
 **Inputs.** The token's mint account, read from Solana (`getAccountInfo`, through Helius in
-production). The first 20 pools CoinGecko's on-chain API lists for the token, the busiest first,
-with each pool's 24-hour buys and sells and its listed liquidity. Both sides' token
-balances (`include_composition`), read for the pools paired with money and for those paired with
-another token that list at least $1,000 and traded that day. CoinGecko's list now
-and then leaves a pool out for a while (on 9 December 2026 a fake USDT's biggest pool, for about 80
-minutes), so a pool the list gave for the token within the last hour is read again by its address,
-in the same balance call (at most 10, the most recently listed), and marked `remembered`. The
-memory is kept by each running copy of the
-API, so a copy that has just started has none. One USD price each for SOL, USDC and USDT, read
-once per answer and reused for a minute. What those pools' own vaults hold, read from Solana
-(`getMultipleAccounts`, `vaults.ts`). The CoinGecko reader (`coingecko.ts`) is the only part
-that knows CoinGecko's formats, so a reader of pools straight from Solana can replace it.
+production). The token's pools, from one of the two sources below. One USD price each for SOL, USDC
+and USDT, reused for a minute. What the pools' own vaults hold, read from Solana
+(`getMultipleAccounts`, `vaults.ts`). A list now and then leaves a pool out for a while (on 9
+December 2026 a fake USDT's biggest pool, for about 80 minutes), so a pool given for the token within
+the last hour is read again by its address (at most 10, the most recently listed) and marked
+`remembered`. The memory is kept by each running copy of the API, so a copy that has just started
+has none.
+
+**Where the pools come from.** `SELL_POOLS` picks the source; without it, CoinGecko is used when
+there is a `COINGECKO_API_KEY`, and the exchanges when there is none. Every answer's `attribution`
+names the source it used.
+
+- *The exchanges and Solana* (`exchange-pools.ts`). The 12 most traded pools each of Meteora DLMM,
+  Meteora DAMM v2, Raydium and Orca (6 for a token it is sold through), from their own free lists. PumpSwap publishes none, so its pools
+  are found on Solana by the token's address (`getProgramAccounts`). When all of these cannot carry a
+  $1,000 sale, Meteora DLMM Pro, the launch curves of pump.fun, Meteora and Raydium, ZeroFi, Byreal and
+  PancakeSwap are searched the same way. 30 pools are kept, the most money first, and at most 10 of them paired with another token, so fakes listing
+  billions cannot push out a real one. Prices of SOL, USDC and USDT are Pyth's, read from Solana when
+  they are fully verified, under 10 minutes old and certain to within 2%, else Raydium's.
+- *CoinGecko* (`coingecko.ts`). The first 20 pools its on-chain API lists, the busiest first, with both
+  sides' balances (`include_composition`) for the pools that could count.
+
+**Age and trades, without taking a list's word.** Meteora records when each pool was created. Raydium,
+Orca and PumpSwap do not say in a way that can be relied on: on 26 December 2026 six Raydium pools 18 to
+22 hours old showed a week's volume well above the day's. So Solana is asked. Any transaction made just
+over 24 hours ago is a marker, and a pool with a record older than it was in use a day ago
+(`getSignaturesForAddress`). Pools of a day and a few minutes can still count as new. Pools found on
+Solana are asked for their latest transactions too, for the no-trades rule, and for a quiet pool that
+one call answers both questions. The biggest pools paired with SOL, USDC or USDT are asked about first,
+up to 6 calls for the token and 2 for one it is sold through; 2 of the 6 are kept for a pool paired with
+another token. A pool left over is `too-small` and not counted, so a token whose money sits behind many
+bigger pools that turn out new or idle can be judged worse than it is.
+
+Each copy of the API works on 4 tokens at a time from this source, to stay inside its Solana provider's
+rate limit. Others wait up to 10 seconds for a place and then get a 503 with the code `busy`.
+
+If an exchange does not answer, the token is judged by the rest when they can carry the $1,000 sale.
+When they cannot, the check fails with a 503 rather than blame the token for the outage.
 
 **Listings compared with Solana.** A listing can go on showing money after it has left. On 13 December
 2026, of 528 pools compared, 6 listed $12,000 to $18,500 of SOL each while their vaults held less
@@ -406,11 +432,12 @@ of a token against $5 can list billions. Only real money is counted, in pools th
 | Paired with any other token | no (`no-money`) |
 | Less than 24 hours old, or of unknown age | no (`newer-than-a-day`), the same 24-hour hold as the Index |
 | No trades at all in the last 24 hours | no (`no-trades-in-24h`): money nobody can reach is not money a seller can count on |
+| Too small beside the token's other pools to look up its age | no (`too-small`) |
 
 **Through another token.** Many new tokens trade against another token rather than SOL: on 13 December
 2026 XMAS had 38,617 sales in a day against a tokenised Amazon share and almost none against money. So
-the two other tokens a token trades against most are read as well, with their own mint and pools, by
-the same rules, and no further than that one step. A pool holding R dollars of the other token,
+the two other tokens a token trades against most (one, when the exchanges are the source) are read as
+well, with their own mint and pools, by the same rules, and no further than that one step. A pool holding R dollars of the other token,
 which itself has real money B, counts as R·B/(R+B), because two constant-product sales in a row are
 exactly one with that depth. That is always less than both, so neither a worthless token listed for
 billions nor a few dollars of a good one adds more than it is worth. Several pools leading to the
@@ -469,7 +496,7 @@ imitates that one.
 | A configured transfer hook or fee that is switched off, while its authority remains | caution; info for a listed issuer's token |
 | A token CoinGecko lists under an issuer, with a power held by a key that issuer's other tokens do not use | caution |
 | Most of the judged sale goes through another token, and without it the sale would keep under 95% | caution |
-| Nobody sold into the counted pools in the last 24 hours | caution |
+| Nobody sold into the counted pools in the last 24 hours, when sales are counted (CoinGecko only; the exchanges give a volume, and `sells24h` is null) | caution |
 | More real money in uncounted pools (idle, or under a day old) than in counted ones, and at least $1,000 | caution; for new pools it also says what the judged sale would fetch from them now |
 | Emptied pools still list more SOL, USDC and USDT than the counted ones hold, and at least $1,000 | caution |
 | Listed liquidity at least 10 times the real money, and at least $10,000 | caution |
@@ -491,7 +518,8 @@ in a day, and which a real route sold for less than a cent on 3 December (block)
 - Exit value and exit prices model a token's Rhea pools as one constant-product pool. Concentrated
   liquidity can fill a small sale better and a large one worse than that, and a token that also
   trades on other chains or exchanges could fetch more there.
-- The Solana sell check sees the 20 busiest pools CoinGecko lists for a token, and treats
+- The Solana sell check sees at most 30 of a token's pools (20 from CoinGecko), on the exchanges named
+  above, and treats
   concentrated-liquidity pools (Orca, Raydium CLMM, Meteora DLMM) as constant-product ones, which
   puts the loss too high for large sales of deep tokens. The pools' own trading fees are not taken
   off, which puts it a little too low for the rest. On 13 December 2026 it was compared with live
@@ -533,6 +561,8 @@ in a day, and which a real route sold for less than a cent on 3 December (block)
   apart too: 2026-12.2 keeps reading a pool CoinGecko listed for the token in the last hour, and 2026-12.3
   counts pools paired with another token that sells for money, and holds each pool against its own
   vaults on Solana. 2026-12.4 drops a transfer fee the token has already replaced. 2026-12.5 lists
-  the powers of a listed issuer of tokenized assets as information.
+  the powers of a listed issuer of tokenized assets as information. 2026-12.6 can read the pools from
+  the exchanges and Solana, where a pool's age comes from Solana's own records, a volume stands in for
+  the count of trades, and pools too small to look up are left out.
 - The issuer list is only as fresh as its last build: a token an issuer launched since, or one
   CoinGecko does not list, gets the plain rules until the list is built again.

@@ -37,6 +37,9 @@ const X_GUIDANCE =
 const TOKEN_ADDRESS_RESPONSE =
   'Not a wallet (not charged). Code "token_address" for a token, with a `token` object holding its Svalin Index grade; "not_a_wallet" for a Solana token account, program or trading pool.';
 
+/** Where the sell check finds a token's pools, in words. */
+const poolSource = (config: AppConfig) => (config.sell.poolsFrom === "exchanges" ? "Meteora, Raydium, Orca and Solana" : "CoinGecko");
+
 /** "$0.004" → "0.004000": discovery metadata states prices as decimal USD. */
 function usdAmount(price: string) {
   return Number(price.replace(/^\$/, "")).toFixed(6);
@@ -213,7 +216,7 @@ export function endpoints(config: AppConfig): Endpoint[] {
     {
       method: "GET",
       path: "/v1/demo/sell/{mint}",
-      description: `Solana sell check: what selling a Solana token would really fetch, counting the SOL, USDC and USDT it can reach in pools a day old or more that traded in the last 24 hours, whether its issuer can stop the sale, and whether its symbol imitates a well-known token. allow, caution or block. Pool data from CoinGecko, compared with the pools' own accounts on Solana. Free, ${config.sell.perDay} a day per IP, apart from the other free calls.`,
+      description: `Solana sell check: what selling a Solana token would really fetch, counting the SOL, USDC and USDT it can reach in pools a day old or more that traded in the last 24 hours, whether its issuer can stop the sale, and whether its symbol imitates a well-known token. allow, caution or block. Pool data from ${poolSource(config)}, compared with the pools' own accounts on Solana. Free, ${config.sell.perDay} a day per IP, apart from the other free calls.`,
       price: null,
       returns: "SolanaSellCheck",
     },
@@ -532,7 +535,8 @@ export function openApiDocument(config: AppConfig) {
           summary: "Free Solana sell check: what selling a token would really fetch, and whether its issuer can stop the sale.",
           description:
             "Counts only the SOL, USDC and USDT a seller can reach in the token's pools that are at least a day old and traded in the last 24 hours, directly or through one other token, priced once per answer. " +
-            "Reads the issuer's powers (freeze, mint, permanent delegate, transfer fee and hook, pause) from the mint on Solana. When CoinGecko lists the token under a known issuer of tokenized assets and that issuer's keys hold every power, listedIssuer names it and its powers are reasons marked info, which never change the verdict. Pool data from CoinGecko, compared with what each pool's own accounts on Solana hold, so money that has left a pool is not counted.",
+            "Reads the issuer's powers (freeze, mint, permanent delegate, transfer fee and hook, pause) from the mint on Solana. When CoinGecko lists the token under a known issuer of tokenized assets and that issuer's keys hold every power, listedIssuer names it and its powers are reasons marked info, which never change the verdict. " +
+            `Pool data from ${poolSource(config)}, compared with what each pool's own accounts on Solana hold, so money that has left a pool is not counted.`,
           tags: ["free"],
           parameters: [{ ...addressParam, name: "mint", description: "The token's mint address on Solana." }],
           responses: {
@@ -627,7 +631,7 @@ Svalin Index grade. Free routes share ${config.demo.perDay} calls a day per IP (
 - GET ${config.publicBaseUrl}/v1/demo/exit/{address} (free): a trial of exit prices at $1K, $10K and $100K
 - GET ${config.publicBaseUrl}/v1/proof/{address} (${prices.proof} USDC): a NEAR token's grade with a Merkle proof against the newest edition sealed on NEAR, for contracts and Svalin Guard vaults
 - GET ${config.publicBaseUrl}/v1/demo/proof/{address} (free): a trial of grade proofs
-- GET ${config.publicBaseUrl}/v1/demo/sell/{mint} (free): what selling a Solana token would really fetch, and whether its issuer can stop the sale (${config.sell.perDay} a day per IP, apart from the other free calls; pool data from CoinGecko)
+- GET ${config.publicBaseUrl}/v1/demo/sell/{mint} (free): what selling a Solana token would really fetch, and whether its issuer can stop the sale (${config.sell.perDay} a day per IP, apart from the other free calls; pool data from ${poolSource(config)})
 - GET ${config.publicBaseUrl}/v1/demo/risk/{address} (free): a trial of the risk report
 - GET ${config.publicBaseUrl}/v1/portfolio/{address} (${prices.portfolio} USDC): the priced holdings
 - GET ${config.publicBaseUrl}/v1/risk/{address} (${prices.risk} USDC): the risk report

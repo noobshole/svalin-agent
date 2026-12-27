@@ -85,11 +85,13 @@ const envSchema = z.object({
   PRO_SOLANA_RPC_URL: optionalString,
   PRO_NEAR_TX_API_URL: optionalString,
 
-  // The Solana sell check reads pools from CoinGecko's onchain API: the keyed API with a key, the
-  // public GeckoTerminal API without one. It has its own free budget, apart from the 10 shared calls.
+  // The Solana sell check finds a token's pools through CoinGecko's onchain API with a key, and without
+  // one through the exchanges' own lists and Solana. SELL_POOLS picks one regardless of the key.
+  // It has its own free budget, apart from the 10 shared calls.
   COINGECKO_API_KEY: optionalString,
+  SELL_POOLS: optionalString.pipe(z.enum(["coingecko", "exchanges"]).optional()),
   SELL_REQUESTS_PER_DAY: z.coerce.number().int().nonnegative().default(30),
-  SELL_REQUESTS_PER_DAY_GLOBAL: z.coerce.number().int().nonnegative().default(1500),
+  SELL_REQUESTS_PER_DAY_GLOBAL: optionalString.transform((value) => (value === undefined ? undefined : Number(value))).pipe(z.number().int().nonnegative().optional()),
 
   DEMO_REQUESTS_PER_DAY: z.coerce.number().int().nonnegative().default(10),
   DEMO_REQUESTS_PER_DAY_GLOBAL: z.coerce.number().int().nonnegative().default(2000),
@@ -122,6 +124,8 @@ export function loadConfig(source: Record<string, string | undefined> = process.
   if (env.PAY_TO_NEAR && !isNearAccountId(env.PAY_TO_NEAR)) {
     throw new Error("PAY_TO_NEAR is not a valid NEAR account ID.");
   }
+
+  const poolsFrom = env.SELL_POOLS ?? (env.COINGECKO_API_KEY ? "coingecko" : "exchanges");
 
   // Without a key, a developer's copy reads Solana through the public node. Production needs its own.
   const heliusRpcUrl =
@@ -233,10 +237,12 @@ export function loadConfig(source: Record<string, string | undefined> = process.
 
     sell: {
       coingeckoApiKey: env.COINGECKO_API_KEY,
+      poolsFrom,
       // Mints are read from the same Solana RPC as wallets; Solana's public RPC when none is set.
       solanaRpcUrl: heliusRpcUrl ?? PUBLIC_SOLANA_RPC,
       perDay: env.SELL_REQUESTS_PER_DAY,
-      perDayGlobal: env.SELL_REQUESTS_PER_DAY_GLOBAL,
+      // Finding pools on Solana costs 40 to 120 Helius credits a check, of 1,000,000 a month on its free plan.
+      perDayGlobal: env.SELL_REQUESTS_PER_DAY_GLOBAL ?? (poolsFrom === "exchanges" ? 400 : 1500),
     },
 
     demo: {

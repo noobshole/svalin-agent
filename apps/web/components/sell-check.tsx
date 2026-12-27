@@ -27,6 +27,7 @@ const leftOutLabel: Record<Exclude<SellPool["leftOut"], "no-money" | undefined>,
   emptied: "Emptied, its listing is out of date",
   "newer-than-a-day": "Under a day old, not counted",
   "no-trades-in-24h": "No trades in 24 hours, not counted",
+  "too-small": "Too small beside the others, not counted",
 };
 
 /** Whether a pool's money counts, and if not, why. A pool's name is chosen by whoever made the token, so a fake can read "USDT / USDC". */
@@ -96,7 +97,7 @@ function SellView({ sell, freeLeft }: { sell: SolanaSellCheck; freeLeft: number 
   const facts = [
     { label: "SOL, USDC and USDT a seller can count on", value: formatUsd(sell.realMoneyUsd) },
     { label: "Liquidity as listings show it", value: formatCompactUsd(sell.shownLiquidityUsd) },
-    { label: "Sales into those pools in the last 24 hours", value: sell.sells24h.toLocaleString("en-US") },
+    ...(sell.sells24h === null ? [] : [{ label: "Sales into those pools in the last 24 hours", value: sell.sells24h.toLocaleString("en-US") }]),
     ...sell.exit.quotes.map((quote) => ({
       label: `Selling ${formatUsd(quote.saleUsd)}`,
       value: sell.realMoneyUsd === 0 ? `${formatUsd(0)} in counted pools` : `${formatUsd(quote.fetchesUsd)}${quote.lossPct >= 0.05 ? `, ${quote.lossPct.toFixed(1)}% lost` : ""}`,
@@ -138,7 +139,7 @@ function SellView({ sell, freeLeft }: { sell: SolanaSellCheck; freeLeft: number 
                   {pool.pair || "Unnamed pool"} <span className="text-mutedForeground">on {pool.dex}</span>
                   <span className="block text-sm text-mutedForeground">{poolStatus(pool)}</span>
                   {pool.remembered ? (
-                    <span className="block text-sm text-mutedForeground">Missing from CoinGecko’s list just now, so read by its address</span>
+                    <span className="block text-sm text-mutedForeground">Missing from the lists just now, so read by its address</span>
                   ) : null}
                 </span>
                 <span className="text-sm tabular-nums sm:text-right">
@@ -156,11 +157,18 @@ function SellView({ sell, freeLeft }: { sell: SolanaSellCheck; freeLeft: number 
 
       <div className="grid gap-2 text-sm text-mutedForeground">
         <p>
-          Powered by{" "}
-          <a className="link text-foreground" href="https://www.coingecko.com/en/api" rel="noreferrer" target="_blank">
-            CoinGecko API
-          </a>
-          . Pools read {checkedAt(sell.data.poolsAt)}. The issuer’s powers were read from the token’s mint on Solana, at slot{" "}
+          {sell.attribution.startsWith("Pool data from CoinGecko") ? (
+            <>
+              Powered by{" "}
+              <a className="link text-foreground" href="https://www.coingecko.com/en/api" rel="noreferrer" target="_blank">
+                CoinGecko API
+              </a>
+              .
+            </>
+          ) : (
+            "Pools from Meteora, Raydium, Orca and Solana."
+          )}{" "}
+          Pools read {checkedAt(sell.data.poolsAt)}. The issuer’s powers were read from the token’s mint on Solana, at slot{" "}
           {sell.data.solanaSlot.toLocaleString("en-US")}.
         </p>
         <p>

@@ -7,7 +7,7 @@ import { callFetch } from "../lib/fetch.js";
 import { HIDDEN_NAME, onChainLabel } from "../lib/text.js";
 import type { RecipientSignals } from "../risk/check.js";
 import type { ParsedMintAccount } from "../sell/mint.js";
-import { nativeHoldings, POOL_HEAD_BYTES, vaultAddresses, vaultHoldings, type PoolAccount, type PoolHoldings, type VaultAccount } from "../sell/vaults.js";
+import { headBytes, nativeHoldings, POOL_HEAD_BYTES, vaultAddresses, vaultHoldings, type PoolAccount, type PoolHoldings, type TokenAmount, type VaultAccount } from "../sell/vaults.js";
 import { finaliseAssets, formatUnits, type PortfolioSource } from "./portfolio-source.js";
 
 /** The subset of the Helius DAS `getAssetsByOwner` response Svalin relies on. */
@@ -58,9 +58,19 @@ const ACCOUNTS_PER_CALL = 100;
 const PAYER_HISTORY = 15;
 /** The newest Solana transaction version Svalin parses; older RPC defaults refuse version 1. */
 const MAX_TRANSACTION_VERSION = 1;
+/** Records read to find one that went through: bots leave long runs of failed transactions on a busy pool. */
+const RECORDS_READ = 100;
+const DAY_SECONDS = 24 * 60 * 60;
+/** Seconds a Solana slot takes, to begin with (0.216 on 26 December 2026); the block found corrects it. */
+const SLOT_SECONDS = 0.216;
+/** How far past 24 hours the transaction from a day ago may be, and where it is aimed. */
+const DAY_AGO_SLACK_SECONDS = 10 * 60;
+const DAY_AGO_AIM_SECONDS = 4 * 60;
 const USDC_MINT = x402Networks.mainnet.find((network) => network.family === "solana")!.usdc;
 
 type FetchLike = typeof fetch;
+
+const incomplete = () => new ApiError(502, "upstream_error", "Solana data provider gave an incomplete answer. Retry shortly.");
 type SolanaSignature = { signature: string; blockTime?: number | null };
 
 /** Records a provider error for the operator; the RPC URL (which holds the API key) is never logged. */
@@ -74,6 +84,8 @@ export class HeliusPortfolioSource implements PortfolioSource {
     private readonly fetchImpl: FetchLike = callFetch,
     private readonly timeoutMs = 10_000,
     private readonly retryDelayMs = 500,
+    /** Waits for its turn before each call, so a burst stays inside the provider's rate limit. */
+    private readonly turn: (method: string) => Promise<void> = async () => undefined,
   ) {}
 
   supports(family: ChainFamily) {
@@ -186,7 +198,9 @@ export class HeliusPortfolioSource implements PortfolioSource {
       mint,
       { encoding: "jsonParsed", commitment: "confirmed" },
     ]);
-    return { slot: Number(result.context?.slot ?? 0), account: result.value ?? null };
+    // Only a plain "no such account" says something about the token.
+    if (result?.value === undefined || (result.value !== null && typeof result.value !== "object")) throw incomplete();
+    return { slot: Number(result.context?.slot ?? 0), account: result.value };
   }
 
   /** What each pool's own vaults hold (the sell check's view of a pool), in two calls for up to 50 pools. */
@@ -210,21 +224,92 @@ export class HeliusPortfolioSource implements PortfolioSource {
     return held;
   }
 
+  /** The pools of one exchange that name `mint` at `offset` of their account, with the start of each account. */
+  async poolsNaming(program: string, offset: number, mint: string): Promise<{ address: string; account: PoolAccount }[]> {
+    const found = await this.list<{ pubkey: string; account: PoolAccount }>("getProgramAccounts", [
+      program,
+      { encoding: "base64", commitment: "confirmed", dataSlice: { offset: 0, length: headBytes(program) }, filters: [{ memcmp: { offset, bytes: mint } }] },
+    ]);
+    return found.map(({ pubkey, account }) => ({ address: pubkey, account }));
+  }
+
+  /** What each token account holds, null for one that is gone or is not a token account. */
+  async tokenAmounts(accounts: string[]): Promise<(TokenAmount | null)[]> {
+    return (await this.readAccounts<VaultAccount>(accounts, { encoding: "jsonParsed" })).map((account) => {
+      const info = account?.data?.parsed?.type === "account" ? account.data.parsed.info : undefined;
+      const amount = Number(info?.tokenAmount?.uiAmountString ?? Number.NaN);
+      return info?.mint && Number.isFinite(amount) ? { mint: info.mint, amount } : null;
+    });
+  }
+
+  /** Raw accounts: owner program and bytes. */
+  async rawAccounts(addresses: string[]): Promise<({ owner: string; lamports: number; bytes: Uint8Array } | null)[]> {
+    return (await this.readAccounts<PoolAccount>(addresses, { encoding: "base64" })).map((account) =>
+      account ? { owner: account.owner, lamports: account.lamports, bytes: Buffer.from(account.data[0], "base64") } : null,
+    );
+  }
+
+  /**
+   * The newest transactions at this address: when the last one that went through was made, when the oldest
+   * one read was (Unix seconds, null for none), and whether there are no more than these.
+   */
+  async records(address: string): Promise<{ last: number | null; oldest: number | null; all: boolean }> {
+    const records = await this.list<{ err: unknown; blockTime?: number | null }>("getSignaturesForAddress", [address, { limit: RECORDS_READ, commitment: "confirmed" }]);
+    return {
+      last: records.find((record) => record.err === null && record.blockTime)?.blockTime ?? null,
+      oldest: records.at(-1)?.blockTime ?? null,
+      all: records.length < RECORDS_READ,
+    };
+  }
+
+  /** Whether anything had been done at this address before that transaction. */
+  async usedBefore(address: string, signature: string): Promise<boolean> {
+    return (await this.list("getSignaturesForAddress", [address, { limit: 1, before: signature, commitment: "confirmed" }])).length > 0;
+  }
+
+  /** A transaction made 24 hours ago, or up to 10 minutes more, whoever made it. */
+  async transactionADayAgo(now: number): Promise<{ signature: string; at: number }> {
+    const slot = await this.rpc<number>("getSlot", [{ commitment: "finalized" }]);
+    let perSlot = SLOT_SECONDS;
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      const [target] = await this.list<number>("getBlocksWithLimit", [slot - Math.ceil((DAY_SECONDS + DAY_AGO_AIM_SECONDS) / perSlot), 1, { commitment: "finalized" }]);
+      if (target === undefined) break;
+      const block = await this.rpc<{ blockTime?: number | null; signatures?: string[] } | null>("getBlock", [
+        target,
+        { transactionDetails: "signatures", rewards: false, maxSupportedTransactionVersion: MAX_TRANSACTION_VERSION, commitment: "finalized" },
+      ]);
+      const age = now / 1000 - (block?.blockTime ?? now / 1000);
+      const signature = block?.signatures?.[0];
+      if (signature && age >= DAY_SECONDS && age <= DAY_SECONDS + DAY_AGO_SLACK_SECONDS) return { signature, at: block!.blockTime! * 1000 };
+      if (age <= 0) break;
+      perSlot = age / (slot - target);
+    }
+    throw new ApiError(502, "upstream_error", "Solana data provider gave no block from a day ago. Retry shortly.");
+  }
+
   /** Accounts in the order asked for, null for one that does not exist. Solana reads at most 100 in a call. */
   private async readAccounts<T>(addresses: string[], options: object): Promise<(T | null)[]> {
     const accounts: (T | null)[] = [];
     for (let start = 0; start < addresses.length; start += ACCOUNTS_PER_CALL) {
       const batch = addresses.slice(start, start + ACCOUNTS_PER_CALL);
-      const { value } = await this.rpc<{ value?: (T | null)[] }>("getMultipleAccounts", [batch, { ...options, commitment: "confirmed" }]);
+      const value = (await this.rpc<{ value?: (T | null)[] } | null>("getMultipleAccounts", [batch, { ...options, commitment: "confirmed" }]))?.value;
       // A short answer would pair balances with the wrong pools.
-      if (value?.length !== batch.length) throw new ApiError(502, "upstream_error", "Solana data provider gave an incomplete answer. Retry shortly.");
+      if (!Array.isArray(value) || value.length !== batch.length) throw incomplete();
       accounts.push(...value);
     }
     return accounts;
   }
 
+  /** A call that answers with a list. */
+  private async list<T>(method: string, params: unknown[]): Promise<T[]> {
+    const found = await this.rpc<T[] | null>(method, params);
+    if (!Array.isArray(found) || found.some((entry) => entry === null)) throw incomplete();
+    return found;
+  }
+
   /** A JSON-RPC call. A rate-limited call is retried twice after a short wait before giving up. */
   private async rpc<T>(method: string, params: unknown[], attempt = 1): Promise<T> {
+    await this.turn(method);
     let response: Response;
     try {
       response = await this.fetchImpl(this.rpcUrl, {

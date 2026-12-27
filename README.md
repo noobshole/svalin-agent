@@ -118,7 +118,7 @@ Each step needs no account and no key.
 6. **The tests pass.**
 
    ```bash
-   pnpm install && pnpm build && pnpm test    # 364 API, 39 MCP and 5 website tests
+   pnpm install && pnpm build && pnpm test    # 395 API, 39 MCP and 5 website tests
    cd guard && cargo test                     # 201 tests: the vault, the registry, the check program
    ```
 
@@ -209,8 +209,8 @@ pnpm dev                  # API on :4000, website on :3000
 
 Open http://localhost:3000/scan and paste a Solana token, such as JUP
 (`JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN`), or a NEAR account. Neither needs a key: without
-`COINGECKO_API_KEY` the sell check reads CoinGecko's public GeckoTerminal API, which allows only a few
-calls a minute, so wait a minute if it says it is rate limited. Solana wallet reports
+`COINGECKO_API_KEY` the sell check finds pools through Meteora, Raydium, Orca and Solana's public node,
+which is slow and allows only a few checks a minute. Solana wallet reports
 need a free [Helius](https://dashboard.helius.dev) key in `.env`.
 
 ## Project structure
@@ -268,6 +268,15 @@ reason. For a tokenized stock, fund or stablecoin from an issuer CoinGecko lists
 every power, it names the issuer and lists those powers as info that never changes the verdict.
 Agents get it as the free `svalin_sell_check` tool in `svalin-mcp`. The rules are one pure
 function, documented in [the methodology](docs/RISK_METHODOLOGY.md#solana-sell-check).
+
+### Where the pools come from
+
+Without a CoinGecko key, or with `SELL_POOLS=exchanges`, the check asks Meteora, Raydium and Orca for
+their own pool lists and finds PumpSwap's pools on Solana, because PumpSwap publishes no list
+([`exchange-pools.ts`](apps/api/src/sell/exchange-pools.ts)). Solana says whether a pool was in use a
+day ago where the exchange does not, and Pyth's accounts there price SOL, USDC and USDT. If an exchange
+is down and the rest cannot carry the sale, the answer is an error, never a verdict. With a key the
+pools come from CoinGecko, as below. Every answer names its source.
 
 ### How CoinGecko API is used
 
@@ -335,7 +344,8 @@ before it.
 - **Website:** Next.js, React, Tailwind CSS, lucide-react, clsx, tailwind-merge and uqr.
 - **Guard:** near-sdk 5.30.0, serde, sha2, wasi-http-client, p256 (tests only), and a pinned copy
   of NEAR Connect (MIT) on the vault page. The demo agent uses only Node's own modules.
-- **Services:** Helius, CoinGecko's on-chain API (pool data for the Solana sell check), FastNEAR,
+- **Services:** Helius, CoinGecko's on-chain API, the pool lists of Meteora, Raydium and Orca and Pyth's
+  prices on Solana (for the Solana sell check), FastNEAR,
   Rhea Finance (formerly Ref Finance), Intear (the Index's prices while Rhea's API refuses its
   robot), NearBlocks (the Index's holder counts), the FastNEAR and x402.org facilitators, OutLayer,
   NEAR Chain Signatures, NEAR AI Cloud, Cloudflare Workers and GitHub Actions.

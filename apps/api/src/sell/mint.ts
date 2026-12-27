@@ -62,6 +62,14 @@ function transferFeePct(state: Record<string, unknown> | undefined, slot: number
   return (inForce ? bps(newer) : Math.max(bps(older), bps(newer))) / 100;
 }
 
+/** The name and symbol a Token-2022 mint carries itself. Chosen by whoever made it. */
+export function mintName(account: ParsedMintAccount | null | undefined): { symbol: string | null; name: string | null } {
+  const data = account?.data;
+  const extensions = data && !Array.isArray(data) ? data.parsed?.info?.extensions : undefined;
+  const state = extensions?.find((entry) => entry.extension === "tokenMetadata")?.state;
+  return { symbol: text(state?.symbol), name: text(state?.name) };
+}
+
 export function mintFacts(account: ParsedMintAccount | null | undefined, slot: number): MintFacts {
   const data = account?.data;
   const parsed = data && !Array.isArray(data) ? data.parsed : undefined;
