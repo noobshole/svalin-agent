@@ -483,15 +483,112 @@ describe("Svalin Index", () => {
   });
 
   it("answers 503 when the edition cannot be fetched, and tries again on the next request", async () => {
-    let calls = 0;
-    const fetchImpl = (async () => {
-      calls += 1;
-      return calls === 1 ? new Response("", { status: 500 }) : Response.json({ rows: [] });
-    }) as typeof fetch;
-    const app = createApp(testConfig(), { indexFeed: new RemoteIndexFeed("https://index.example/latest.json", fetchImpl) });
+    let up = false;
+    const fetchImpl = (async () => (up ? Response.json({ rows: [] }) : new Response("", { status: 500 }))) as typeof fetch;
+    const app = createApp(testConfig(), { indexFeed: new RemoteIndexFeed("https://index.example/latest.json", fetchImpl, undefined, undefined, [0, 0]) });
 
     expect((await app.request("/v1/index/near-tokens")).status).toBe(503);
+    up = true;
     expect((await app.request("/v1/index/near-tokens")).status).toBe(200);
+  });
+
+  describe("when GitHub's file host refuses for a moment", () => {
+    const EDITION = '{"generatedAt":"2026-12-26T14:20:00.000Z","methodology":"m","rows":[["a.near","A",1,250000,"B",null,null,null]]}';
+    const setup = (answers: (number | string | Error)[]) => {
+      const state = { now: Date.parse("2026-12-26T15:00:00Z"), calls: 0 };
+      const fetchImpl = (async () => {
+        const answer = answers[Math.min(state.calls, answers.length - 1)]!;
+        state.calls += 1;
+        if (answer instanceof Error) throw answer;
+        return typeof answer === "number" ? new Response("", { status: answer }) : new Response(answer);
+      }) as typeof fetch;
+      return { state, feed: new RemoteIndexFeed("https://index.example/latest.json", fetchImpl, 10 * 60_000, () => state.now, [0, 0]) };
+    };
+
+    it("tries a new copy of the API's first read again, up to three times", async () => {
+      const blip = setup([503, new TypeError("fetch failed"), EDITION]);
+      expect(await blip.feed.latest()).toBe(EDITION);
+      expect(blip.state.calls).toBe(3);
+
+      const down = setup([503]);
+      await expect(down.feed.latest()).rejects.toMatchObject({ status: 503, code: "index_unavailable" });
+      expect(down.state.calls).toBe(3);
+
+      // A missing file is an answer, and a host that hangs has used up the wait already.
+      const missing = setup([404]);
+      await expect(missing.feed.latest()).rejects.toMatchObject({ status: 503 });
+      expect(missing.state.calls).toBe(1);
+      const hung = setup([Object.assign(new Error("timed out"), { name: "TimeoutError" })]);
+      await expect(hung.feed.latest()).rejects.toMatchObject({ status: 503 });
+      expect(hung.state.calls).toBe(1);
+    });
+
+    it("keeps serving the last edition, asks again each minute, and takes the new one when it comes", async () => {
+      const newer = EDITION.replace("14:20", "15:20");
+      const { state, feed } = setup([EDITION, 503, 503, newer]);
+      expect(await feed.latest()).toBe(EDITION);
+      const parsed = await feed.parsed();
+
+      state.now += 11 * 60_000;
+      expect(await feed.latest()).toBe(EDITION);
+      expect(await feed.parsed()).toBe(parsed);
+      expect(state.calls).toBe(2);
+      state.now += 61_000;
+      expect(await feed.latest()).toBe(EDITION);
+      expect(state.calls).toBe(3);
+      state.now += 61_000;
+      expect(await feed.latest()).toBe(newer);
+      expect((await feed.parsed()).generatedAt).toBe("2026-12-26T15:20:00.000Z");
+    });
+
+    it("does not let an error page or half a file sent with a 200 take the good edition's place", async () => {
+      for (const broken of ["<html>Sorry</html>", "", EDITION.slice(0, 80), "null"]) {
+        const { state, feed } = setup([EDITION, broken, EDITION.replace("14:20", "15:20")]);
+        await feed.latest();
+        state.now += 11 * 60_000;
+        expect(await feed.latest()).toBe(EDITION);
+        expect((await feed.parsed()).byContract.size).toBe(1);
+        state.now += 61_000;
+        expect(await feed.latest()).toContain("15:20");
+        await expect(setup([broken]).feed.latest()).rejects.toMatchObject({ status: 503, code: "index_unavailable" });
+      }
+    });
+
+    it("does not serve the host's own error message as the Index", async () => {
+      const fetchImpl = (async () => Response.json({ message: "Not Found" }, { status: 404 })) as typeof fetch;
+      const feed = new RemoteIndexFeed("https://index.example/latest.json", fetchImpl, undefined, undefined, [0, 0]);
+      await expect(feed.latest()).rejects.toMatchObject({ status: 503, code: "index_unavailable" });
+    });
+
+    it("asks once for everyone while the host hangs, and serves the others the edition in hand", async () => {
+      let calls = 0;
+      let release = () => {};
+      const hang = new Promise<void>((resume) => (release = resume));
+      const fetchImpl = (async () => {
+        calls += 1;
+        if (calls > 1) await hang.then(() => Promise.reject(Object.assign(new Error("timed out"), { name: "TimeoutError" })));
+        return new Response(EDITION);
+      }) as typeof fetch;
+      const state = { now: 0 };
+      const feed = new RemoteIndexFeed("https://index.example/latest.json", fetchImpl, 10 * 60_000, () => state.now);
+      await feed.latest();
+      state.now += 11 * 60_000;
+      const asking = feed.latest();
+      // These answer while the first one is still waiting on the host.
+      expect(await Promise.all(Array.from({ length: 50 }, () => feed.latest()))).toEqual(Array(50).fill(EDITION));
+      expect(calls).toBe(2);
+      release();
+      expect(await asking).toBe(EDITION);
+    });
+
+    it("stops serving an edition it read 12 hours ago", async () => {
+      const { state, feed } = setup([EDITION, 503]);
+      await feed.latest();
+      state.now += 12 * 60 * 60_000 - 1;
+      expect(await feed.latest()).toBe(EDITION);
+      state.now += 61_000;
+      await expect(feed.latest()).rejects.toMatchObject({ status: 503, code: "index_unavailable" });
+    });
   });
 
   it("serves the daily prices and backing as published, free, from their own file", async () => {

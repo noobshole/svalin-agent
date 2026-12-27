@@ -14,15 +14,20 @@ const JUP = "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN";
 
 const failures = [];
 
-/** One HTTP request, retried once so a single network blip does not raise an alarm. */
+/** Waits before the second and third try. An outage longer than this is worth an email. */
+const RETRY_WAITS_MS = (process.env.SVALIN_RETRY_WAITS_MS ?? "5000,20000").split(",").map(Number);
+
+/** One HTTP request, tried again after a network error or a 5xx, so a short blip does not raise an alarm. */
 async function get(url, init = {}) {
-  for (let attempt = 1; ; attempt += 1) {
+  for (let attempt = 0; ; attempt += 1) {
+    const wait = RETRY_WAITS_MS[attempt];
     try {
-      return await fetch(url, { ...init, redirect: "manual", signal: AbortSignal.timeout(20_000) });
+      const response = await fetch(url, { ...init, redirect: "manual", signal: AbortSignal.timeout(20_000) });
+      if (response.status < 500 || wait === undefined) return response;
     } catch (error) {
-      if (attempt === 2) throw error;
-      await new Promise((resume) => setTimeout(resume, 5_000));
+      if (wait === undefined) throw error;
     }
+    await new Promise((resume) => setTimeout(resume, wait));
   }
 }
 
@@ -110,7 +115,9 @@ await check("The grades on NEAR are the ones the Index robot sealed", async () =
   assert(recent.length > 0, "the registry has no editions");
   for (const edition of recent.filter((entry) => !entry.retracted)) {
     const response = await get(`${SEALED}/${edition.day}/near-token-root.json`);
-    assert(response.status === 200, `NEAR has an edition for ${edition.day} that the robot never sealed (${response.status}): retract it`);
+    // Only a missing file means the robot never sealed it. Any other answer is the file host's trouble, not a forgery.
+    assert(response.status !== 404, `NEAR has an edition for ${edition.day} that the robot never sealed: retract it`);
+    assert(response.status === 200, `the sealed edition for ${edition.day} could not be read (${response.status}), so it was not compared`);
     const sealed = await response.json();
     const differs = ["root", "fingerprint", "index_sha256", "methodology"].filter((field) => sealed[field] !== edition[field]);
     assert(differs.length === 0, `NEAR's edition for ${edition.day} differs from the sealed one (${differs.join(", ")}): retract it`);

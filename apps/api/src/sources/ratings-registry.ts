@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { tokenProofSchema, type RatedTokenRow, type TokenProof } from "@svalin-agent/shared";
 
 import { ApiError } from "../lib/errors.js";
-import { callFetch } from "../lib/fetch.js";
+import { callFetch, fetchPublished } from "../lib/fetch.js";
 import { editionTree, leafIndex, leafText, proofFor, treeFromBytes, treeRoot, verifyLeaf, type EditionTree } from "../ratings/merkle.js";
 
 type FetchLike = typeof fetch;
@@ -91,7 +91,7 @@ export class RatingsRegistry {
     try {
       const base = `${this.options.sealedUrl}/${edition.day}`;
       const [response, treeFile] = await Promise.all([
-        this.fetchImpl(`${base}/near-token-index.json`, { signal: AbortSignal.timeout(15_000) }),
+        fetchPublished(`${base}/near-token-index.json`, 15_000, this.fetchImpl),
         this.fetchImpl(`${base}/near-token-tree.bin`, { signal: AbortSignal.timeout(15_000) }).catch(() => null),
       ]);
       if (!response.ok) throw new Error(`sealed edition returned ${response.status}`);

@@ -1,7 +1,7 @@
 import type { RatedTokenRow, TokenNote } from "@svalin-agent/shared";
 
 import { ApiError } from "../lib/errors.js";
-import { callFetch } from "../lib/fetch.js";
+import { callFetch, fetchPublished } from "../lib/fetch.js";
 
 type FetchLike = typeof fetch;
 
@@ -51,46 +51,55 @@ export async function indexedToken(feed: IndexFeed, contract: string): Promise<I
   };
 }
 
+/** How long the last edition read is still served while the file host refuses; it carries its own `generatedAt`. */
+export const KEEP_EDITION_MS = 12 * 60 * 60_000;
+/** While it refuses, how often a request asks it again. */
+const ASK_AGAIN_MS = 60_000;
+
 /**
  * The Svalin Index is built on a schedule (scripts/near-index.ts) and published as a static file.
  * The API serves the latest edition as-is: it is too large to rebuild inside a request, and serving
  * the published file means every edition anyone sees is one that was recorded.
  */
 export class RemoteIndexFeed implements IndexFeed {
-  private cached: { at: number; body: Promise<string> } | undefined;
-  private parsedCache: { body: Promise<string>; parsed: Promise<ParsedIndex> } | undefined;
+  // Only finished readings are kept: on Cloudflare Workers one request must not wait on another's I/O.
+  private kept: { body: string; readAt: number; askAt: number } | undefined;
+  private parsedKept: { body: string; parsed: ParsedIndex } | undefined;
 
   constructor(
     private readonly url: string,
     private readonly fetchImpl: FetchLike = callFetch,
     private readonly ttlMs = 10 * 60_000,
     private readonly now: () => number = Date.now,
+    private readonly retryWaitsMs?: readonly number[],
   ) {}
 
-  latest(): Promise<string> {
-    if (this.cached && this.now() - this.cached.at < this.ttlMs) return this.cached.body;
-    const body = this.fetchImpl(this.url, { signal: AbortSignal.timeout(10_000) }).then(
-      (response) => {
-        if (!response.ok) throw new Error(`index feed returned ${response.status}`);
-        return response.text();
-      },
-    );
-    this.cached = { at: this.now(), body };
-    body.catch(() => {
-      if (this.cached?.body === body) this.cached = undefined;
-    });
-    return body.catch(() => {
-      throw new ApiError(503, "index_unavailable", "The token index is not available right now.", "Retry in a few minutes.");
-    });
+  async latest(): Promise<string> {
+    const kept = this.kept;
+    const usable = kept !== undefined && this.now() - kept.readAt < KEEP_EDITION_MS;
+    if (kept && usable && this.now() < kept.askAt) return kept.body;
+    // Whoever asks does it for everyone: until the answer is in, the others are served the edition in hand.
+    if (kept) kept.askAt = this.now() + ASK_AGAIN_MS;
+    try {
+      // With an edition in hand there is no reason to keep the caller waiting for another try.
+      const response = await fetchPublished(this.url, 10_000, this.fetchImpl, usable ? [] : this.retryWaitsMs);
+      if (!response.ok) throw new Error(`index feed returned ${response.status}`);
+      const body = await response.text();
+      // An error page or half a file can come with a 200, and must not take the good edition's place.
+      if (!body.startsWith("{") || !body.trimEnd().endsWith("}")) throw new Error("index feed is not a whole JSON file");
+      this.kept = { body, readAt: this.now(), askAt: this.now() + this.ttlMs };
+      return body;
+    } catch (error) {
+      console.error(JSON.stringify({ level: "error", msg: "index_feed_failed", url: this.url, servingKept: usable, error: String(error).slice(0, 200) }));
+      if (!usable) throw new ApiError(503, "index_unavailable", "The token index is not available right now.", "Retry in a few minutes.");
+      return kept.body;
+    }
   }
 
-  /** Parsed once per fetched edition, so lookups do not re-read the whole file. */
-  parsed(): Promise<ParsedIndex> {
-    const body = this.latest();
-    const source = this.cached?.body ?? body;
-    if (!this.parsedCache || this.parsedCache.body !== source) {
-      this.parsedCache = { body: source, parsed: body.then(parseIndex) };
-    }
-    return this.parsedCache.parsed;
+  /** Parsed once per edition, so lookups do not re-read the whole file. */
+  async parsed(): Promise<ParsedIndex> {
+    const body = await this.latest();
+    if (this.parsedKept?.body !== body) this.parsedKept = { body, parsed: parseIndex(body) };
+    return this.parsedKept.parsed;
   }
 }
