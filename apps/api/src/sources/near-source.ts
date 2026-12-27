@@ -14,7 +14,7 @@ import {
 import { ApiError, tokenAddressError } from "../lib/errors.js";
 import type { RecipientSignals } from "../risk/check.js";
 import { fastNearTx } from "../lib/fastnear.js";
-import { callFetch } from "../lib/fetch.js";
+import { callFetch, fetchPublished } from "../lib/fetch.js";
 import { HIDDEN_NAME, onChainLabel } from "../lib/text.js";
 import { TtlCache } from "../lib/ttl-cache.js";
 import type { IndexedToken } from "./index-feed.js";
@@ -343,7 +343,7 @@ export class NearPortfolioSource implements PortfolioSource {
   private async dclDepth(): Promise<Map<string, number>> {
     if (!this.options.dclDepthUrl) return new Map();
     try {
-      const response = await this.fetchImpl(this.options.dclDepthUrl, { signal: AbortSignal.timeout(this.timeoutMs) });
+      const response = await fetchPublished(this.options.dclDepthUrl, this.timeoutMs, this.fetchImpl);
       if (!response.ok) return new Map();
       const body = (await response.json()) as { depth?: Record<string, number> };
       return new Map(Object.entries(body.depth ?? {}).filter(([, usd]) => Number.isFinite(usd) && usd > 0));
