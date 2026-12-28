@@ -501,8 +501,8 @@ are issued with these powers. On a token nobody stands behind, the same powers c
 so the check has to know who holds them, and a name or a key alone proves nothing: anyone can name
 a token after a company, and anyone can hand their own token's powers to another's keys after
 minting it. A token counts as a listed issuer's when CoinGecko lists its mint in that issuer's
-category (`packages/chain-config`, built by `scripts/solana-issuers.mjs`: on 18 December 2026,
-690 tokens from xStocks, Backpack Securities, PreStocks, Ondo, Paxos, Securitize, Tessera, Remora
+category (`packages/chain-config`, built by `scripts/solana-issuers.mjs`: on 28 December 2026,
+699 tokens from xStocks, Backpack Securities, PreStocks, Ondo, Paxos, Securitize, Tessera, Remora
 Markets and Republic) and every power on the mint is held by a key that issuer uses for its listed
 tokens. Then the powers it could use later (freeze, take back, pause, mint, add a hook or a fee)
 and a transfer fee, whose cost every amount already includes, are reasons marked `info`, and the
