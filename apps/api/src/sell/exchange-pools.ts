@@ -1,7 +1,11 @@
 /**
  * A Solana token's pools without an aggregator: the free pool lists of Meteora, Raydium and Orca, and
- * Solana itself for the exchanges that publish none. PumpSwap is always asked, because most new tokens
+ * Solana itself for the exchanges that publish none. PumpSwap is always read, because most new tokens
  * trade there; the smaller exchanges and the launch curves only when the rest cannot carry a usual sale.
+ *
+ * PumpSwap cannot be searched: it has over 10 million accounts, and our provider refuses. The pools
+ * pump.fun opens there have addresses that follow from the token's, and on 28 December 2026 those were 2,476
+ * of the 2,490 holding $500 or more in a sample. The others are looked for among the token's largest holders.
  *
  * What a list says about a pool's age is not taken on trust. Raydium lets a creator choose the opening
  * time, and its daily volume can be lower than a pool a few hours old has already traded. So where the
@@ -12,18 +16,18 @@
  */
 import { SOLANA_POOL_PROGRAMS, WSOL_MINT } from "@svalin-agent/chain-config";
 import { SOLANA_SELL_MONEY, type SellMoney } from "@svalin-agent/shared";
-import { address, getAddressEncoder, getProgramDerivedAddress } from "@solana/kit";
 
 import { ApiError } from "../lib/errors.js";
 import { callFetch } from "../lib/fetch.js";
 import type { HeliusPortfolioSource } from "../sources/helius-source.js";
 import type { PoolReader, TokenPools } from "./coingecko.js";
 import type { PoolSnapshot } from "./engine.js";
+import { addressBytes, programAddress } from "./program-address.js";
 import { ADDRESS_BYTES, nativeHoldings, vaultAddresses, type PoolAccount } from "./vaults.js";
 
 type FetchLike = typeof fetch;
 /** The reads this needs from Solana. */
-export type PoolChain = Pick<HeliusPortfolioSource, "poolsNaming" | "tokenAmounts" | "rawAccounts" | "records" | "usedBefore" | "transactionADayAgo">;
+export type PoolChain = Pick<HeliusPortfolioSource, "poolsNaming" | "accountHeads" | "largestOwners" | "tokenAmounts" | "rawAccounts" | "records" | "usedBefore" | "transactionADayAgo">;
 
 /** Pools asked of each list, the most traded first, and kept per answer over all of them. Reading long lists is most of the work. */
 const LIST_SIZE = { token: 12, through: 6 } as const;
@@ -47,6 +51,9 @@ const PUMPSWAP = "pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA";
 const PUMP_FUN = "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P";
 const METAPLEX = "metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s";
 const RAYDIUM_CLMM = "CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK";
+/** What pump.fun pairs a token with when it opens the token's PumpSwap pool, always as pool number 0. */
+const PUMP_FUN_MONEY = Object.entries(SOLANA_SELL_MONEY).flatMap(([mint, money]) => (money === "USDT" ? [] : [mint]));
+const FIRST_POOL = new Uint8Array(2);
 
 /** An exchange, and in how many of a pool's two places to look for the token: a call each. */
 type Search = [program: string, places: number];
@@ -99,6 +106,8 @@ const text = (value: unknown): string | null => (typeof value === "string" && va
 const isAddress = (...values: unknown[]): boolean => values.every((value) => typeof value === "string" && /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(value));
 
 type TokenName = { symbol: string | null; name: string | null };
+/** An account that is, or may be, a pool. */
+type FoundAccount = { address: string; account: PoolAccount };
 /** One side of a listed pool. */
 type Side = TokenName & { mint: string; balance: number | null; usd: number | null };
 type Listed = { address: string; dex: string; base: Side; quote: Side; /** One base token in quote tokens. */ price: number | null; reserveUsd: number; createdAt: string | null; volume24hUsd: number };
@@ -212,7 +221,7 @@ export class ExchangePools implements PoolReader {
     ];
     const [prices, found, ...lists] = await Promise.all([
       this.moneyPrices(),
-      settle(this.search([[PUMPSWAP, role === "through" ? 1 : 2]], mint)),
+      settle(this.pumpSwap(mint, role)),
       ...sources.map(([, list]) => settle(list)),
     ]);
     const unread = [...new Set(sources.flatMap(([name], index) => (lists[index] ? [] : [name])).concat(found ? [] : ["PumpSwap"]))];
@@ -231,21 +240,26 @@ export class ExchangePools implements PoolReader {
       }
     }
     // A token traded only where there are no lists still has its own record of its name.
-    if (!names.has(mint) && role === "token") names.set(mint, await this.nameOf(mint).catch(() => ({ symbol: null, name: null })));
+    if (!names.has(mint) && found) names.set(mint, found.name);
 
     const fromLists = listed.map((pool) => fromList(pool, mint, usd));
-    const pools = [...fromLists, ...(await this.priceFound((found ?? []).filter((pool) => useful(pool.baseMint, pool.quoteMint)), fromLists, mint, prices, usd))];
+    const pools = [...fromLists, ...(await this.priceFound((found?.pools ?? []).filter((pool) => useful(pool.baseMint, pool.quoteMint)), fromLists, mint, prices, usd))];
     const kept = busiest(unique(pools), mint, prices).map((pool) => ({ ...pool, name: pool.name || pairName(pool, names) }));
     const own = names.get(mint);
     return { symbol: own?.symbol ?? null, name: own?.name ?? null, pools: await this.prove(kept, mint, prices, PROOF_CALLS[role]), unread };
   }
 
-  /** The smaller exchanges and the launch curves, for a token whose other pools cannot carry a usual sale. */
-  async morePools(mint: string): Promise<PoolSnapshot[]> {
+  /** The smaller exchanges, the launch curves and the largest holders, for a token whose `known` pools cannot carry a usual sale. */
+  async morePools(mint: string, known: PoolSnapshot[]): Promise<PoolSnapshot[]> {
     const prices = await this.moneyPrices();
     const usd = new Map<string, number>(Object.entries(MONEY).map(([address, money]) => [address, prices[money]]));
-    const [found, curve] = await Promise.all([this.search(MORE, mint), this.pumpCurve(mint, prices.SOL)]);
-    const pools = [...(await this.priceFound(found, curve ? [curve] : [], mint, prices, usd)), ...(curve ? [curve] : [])];
+    const curveAddress = programAddress(PUMP_FUN, ["bonding-curve", addressBytes(mint)]);
+    const [searched, held] = await Promise.all([this.search(MORE, mint), this.heldByPools(mint, curveAddress)]);
+    const curve = pumpCurve(held.find((entry) => entry.address === curveAddress), mint, prices.SOL);
+    // A pool already looked into would only take the place of a new one.
+    const seen = new Set(known.map((pool) => pool.address));
+    const found = await this.readFound([...searched, ...held].filter((entry) => !seen.has(entry.address)), mint);
+    const pools = [...(await this.priceFound(found, [...known, ...(curve ? [curve] : [])], mint, prices, usd)), ...(curve ? [curve] : [])];
     const kept = busiest(unique(pools), mint, prices).map((pool) => ({ ...pool, name: pairName(pool, new Map()) }));
     return this.prove(kept, mint, prices, PROOF_CALLS.more);
   }
@@ -280,13 +294,40 @@ export class ExchangePools implements PoolReader {
     return value;
   }
 
-  /** Every pool of these exchanges that names the token, with what its vaults hold. */
-  private async search(exchanges: Search[], mint: string): Promise<PoolSnapshot[]> {
+  /** The PumpSwap pools pump.fun opened for the token, at the addresses its program gives them, and in the same call the token's own record of its name. */
+  private async pumpSwap(mint: string, role: "token" | "through"): Promise<{ pools: PoolSnapshot[]; name: TokenName }> {
+    const token = addressBytes(mint);
+    const creator = addressBytes(programAddress(PUMP_FUN, ["pool-authority", token]));
+    const wanted = PUMP_FUN_MONEY.map((money) => programAddress(PUMPSWAP, ["pool", FIRST_POOL, creator, token, addressBytes(money)]));
+    if (role === "token") wanted.push(programAddress(METAPLEX, ["metadata", addressBytes(METAPLEX), token]));
+    const accounts = await this.chain.accountHeads(wanted);
+    const record = accounts.find(({ account }) => account.owner === METAPLEX);
+    return { pools: await this.readFound(accounts, mint), name: metaplexName(record && Buffer.from(record.account.data[0], "base64")) };
+  }
+
+  /**
+   * The accounts behind the token's largest holders, where a PumpSwap, Byreal or PancakeSwap pool with real
+   * money usually is, and `also` in the same call. Solana's public node does not say who the holders are,
+   * but does search PumpSwap, so a developer's copy without a key asks that instead.
+   */
+  private async heldByPools(mint: string, also: string): Promise<FoundAccount[]> {
+    const owners = await settle(this.chain.largestOwners(mint));
+    if (owners) return this.chain.accountHeads([also, ...owners]);
+    return (await Promise.all([this.search([[PUMPSWAP, 2]], mint), this.chain.accountHeads([also])])).flat();
+  }
+
+  /** Every pool of these exchanges that names the token. */
+  private async search(exchanges: Search[], mint: string): Promise<FoundAccount[]> {
     const wanted = exchanges.flatMap(([program, places]) => SOLANA_POOL_PROGRAMS[program]!.mints!.slice(0, places).map((offset) => ({ program, offset })));
-    const accounts = (await Promise.all(wanted.map(({ program, offset }) => this.chain.poolsNaming(program, offset, mint)))).flat();
+    return (await Promise.all(wanted.map(({ program, offset }) => this.chain.poolsNaming(program, offset, mint)))).flat();
+  }
+
+  /** The pools among these accounts that hold the token, with what their vaults hold. */
+  private async readFound(accounts: FoundAccount[], mint: string): Promise<PoolSnapshot[]> {
+    const pools = accounts.filter(({ account }) => account.owner in DEX);
     // Anyone can open pools for a token: BONK had 121 on PumpSwap on 26 December 2026, five of them against money.
     // Past what one call reads, those paired with money come first, the largest first, so empty ones cannot crowd out a real one.
-    const kept = [...new Map(accounts.map(({ address, account }) => [address, { address, account, ...rank(account) }])).values()]
+    const kept = [...new Map(pools.map(({ address, account }) => [address, { address, account, ...rank(account) }])).values()]
       .sort((a, b) => Number(b.money) - Number(a.money) || b.size - a.size)
       .slice(0, FOUND_KEPT)
       .flatMap(({ address, account }) => {
@@ -321,23 +362,6 @@ export class ExchangePools implements PoolReader {
 
   private async raydiumPrices(mints: string[]): Promise<Record<string, unknown>> {
     return (await this.get<{ data?: Record<string, unknown> }>(`https://api-v3.raydium.io/mint/price?mints=${mints.join(",")}`))?.data ?? {};
-  }
-
-  /** The token's pump.fun curve, which keeps its SOL in its own account; null when it has none. */
-  private async pumpCurve(mint: string, solUsd: number): Promise<PoolSnapshot | null> {
-    const curve = await derived(PUMP_FUN, ["bonding-curve", mintBytes(mint)]);
-    const [account] = await this.chain.rawAccounts([curve]);
-    if (!account || account.owner !== PUMP_FUN || account.bytes.length < 49) return null;
-    const view = new DataView(account.bytes.buffer, account.bytes.byteOffset, account.bytes.byteLength);
-    const units = (at: number, decimals: number) => Number(view.getBigUint64(at, true)) / 10 ** decimals;
-    const [virtualTokens, virtualSol, tokens, sol] = [units(8, 6), units(16, 9), units(24, 6), units(32, 9)];
-    const held = nativeHoldings({ owner: account.owner, lamports: account.lamports, data: ["", "base64"] }) ?? {};
-    return {
-      ...fromSolana(curve, DEX[PUMP_FUN]!, { mint, balance: tokens }, { mint: WSOL_MINT, balance: sol }),
-      held,
-      reserveUsd: 2 * sol * solUsd,
-      tokenPriceUsd: virtualTokens > 0 ? (virtualSol / virtualTokens) * solUsd : null,
-    };
   }
 
   /**
@@ -424,11 +448,6 @@ export class ExchangePools implements PoolReader {
     return this.dayAgo.signature;
   }
 
-  private async nameOf(mint: string): Promise<TokenName> {
-    const [record] = await this.chain.rawAccounts([await derived(METAPLEX, ["metadata", mintBytes(METAPLEX), mintBytes(mint)])]);
-    return metaplexName(record?.owner === METAPLEX ? record.bytes : undefined);
-  }
-
   private async list(url: string, read: (pool: unknown) => Listed | null): Promise<Listed[]> {
     const body = await this.get<{ data?: unknown[] | { data?: unknown[] } }>(url);
     const rows = Array.isArray(body?.data) ? body.data : body?.data?.data;
@@ -453,14 +472,8 @@ export class ExchangePools implements PoolReader {
 const unavailable = (what: string) => new ApiError(503, "pool_data_unavailable", `${what} Try again in a minute.`);
 /** The answer, or null when it failed. */
 const settle = <T>(promise: Promise<T>): Promise<T | null> => promise.catch(() => null);
-const mintBytes = (mint: string) => getAddressEncoder().encode(address(mint));
 
-async function derived(program: string, seeds: (string | ReturnType<typeof mintBytes>)[]): Promise<string> {
-  const [found] = await getProgramDerivedAddress({ programAddress: address(program), seeds });
-  return found;
-}
-
-const MONEY_BYTES = Object.keys(MONEY).map((mint) => Buffer.from(mintBytes(mint)));
+const MONEY_BYTES = Object.keys(MONEY).map((mint) => Buffer.from(addressBytes(mint)));
 
 /**
  * Whether a pool account found on Solana names SOL, USDC or USDT as one of its tokens, and the size it records
@@ -526,6 +539,21 @@ function fromList(pool: Listed, mint: string, usd: Map<string, number>): PoolSna
     buys24h: null,
     sells24h: null,
     volume24hUsd: pool.volume24hUsd,
+  };
+}
+
+/** The token's pump.fun curve, which keeps its SOL in its own account; null when it has none. */
+function pumpCurve(found: FoundAccount | undefined, mint: string, solUsd: number): PoolSnapshot | null {
+  if (!found || found.account.owner !== PUMP_FUN) return null;
+  const bytes = Buffer.from(found.account.data[0], "base64");
+  if (bytes.length < 49) return null;
+  const units = (at: number, decimals: number) => Number(bytes.readBigUInt64LE(at)) / 10 ** decimals;
+  const [virtualTokens, virtualSol, tokens, sol] = [units(8, 6), units(16, 9), units(24, 6), units(32, 9)];
+  return {
+    ...fromSolana(found.address, DEX[PUMP_FUN]!, { mint, balance: tokens }, { mint: WSOL_MINT, balance: sol }),
+    held: nativeHoldings(found.account) ?? {},
+    reserveUsd: 2 * sol * solUsd,
+    tokenPriceUsd: virtualTokens > 0 ? (virtualSol / virtualTokens) * solUsd : null,
   };
 }
 

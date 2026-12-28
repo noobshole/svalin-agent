@@ -84,8 +84,8 @@ export class HeliusPortfolioSource implements PortfolioSource {
     private readonly fetchImpl: FetchLike = callFetch,
     private readonly timeoutMs = 10_000,
     private readonly retryDelayMs = 500,
-    /** Waits for its turn before each call, so a burst stays inside the provider's rate limit. */
-    private readonly turn: (method: string) => Promise<void> = async () => undefined,
+    /** Waits for its turn before each call, so a burst stays inside the provider's rate limit, and is told of a refusal. */
+    private readonly pace: { turn(method: string): Promise<void>; refused(): void } = { turn: async () => undefined, refused: () => undefined },
   ) {}
 
   supports(family: ChainFamily) {
@@ -233,6 +233,20 @@ export class HeliusPortfolioSource implements PortfolioSource {
     return found.map(({ pubkey, account }) => ({ address: pubkey, account }));
   }
 
+  /** The start of each of these accounts that exists, in the form a search for pools gives. */
+  async accountHeads(addresses: string[]): Promise<{ address: string; account: PoolAccount }[]> {
+    const accounts = await this.readAccounts<PoolAccount>(addresses, { encoding: "base64", dataSlice: { offset: 0, length: POOL_HEAD_BYTES } });
+    return accounts.flatMap((account, index) => (account ? [{ address: addresses[index]!, account }] : []));
+  }
+
+  /** Who holds the most of a token, from its 20 largest accounts. A pool that holds its tokens itself is one of them. */
+  async largestOwners(mint: string): Promise<string[]> {
+    const largest = (await this.rpc<{ value?: { address: string }[] } | null>("getTokenLargestAccounts", [mint, { commitment: "confirmed" }]))?.value;
+    if (!Array.isArray(largest)) throw incomplete();
+    const accounts = await this.readAccounts<VaultAccount>(largest.map((entry) => entry.address), { encoding: "jsonParsed" });
+    return [...new Set(accounts.flatMap((account) => account?.data?.parsed?.info?.owner ?? []))];
+  }
+
   /** What each token account holds, null for one that is gone or is not a token account. */
   async tokenAmounts(accounts: string[]): Promise<(TokenAmount | null)[]> {
     return (await this.readAccounts<VaultAccount>(accounts, { encoding: "jsonParsed" })).map((account) => {
@@ -307,9 +321,9 @@ export class HeliusPortfolioSource implements PortfolioSource {
     return found;
   }
 
-  /** A JSON-RPC call. A rate-limited call is retried twice after a short wait before giving up. */
+  /** A JSON-RPC call. A rate-limited call is tried again up to three times, after a longer wait each time. */
   private async rpc<T>(method: string, params: unknown[], attempt = 1): Promise<T> {
-    await this.turn(method);
+    await this.pace.turn(method);
     let response: Response;
     try {
       response = await this.fetchImpl(this.rpcUrl, {
@@ -322,7 +336,9 @@ export class HeliusPortfolioSource implements PortfolioSource {
       throw new ApiError(502, "upstream_unavailable", "Solana data provider did not respond.");
     }
     if (response.status === 429) {
-      if (attempt < 3) {
+      upstreamLog(method, 429, `refused, try ${attempt}`);
+      this.pace.refused();
+      if (attempt < 4) {
         await new Promise((resume) => setTimeout(resume, this.retryDelayMs * attempt));
         return this.rpc(method, params, attempt + 1);
       }

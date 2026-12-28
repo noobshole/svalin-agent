@@ -107,8 +107,7 @@ export class SolanaSellChecker {
     // Asking each exchange takes more calls per token than one aggregator, so that reader follows one token.
     const follow = this.pools.morePools ? 1 : THROUGH_TOKENS;
     if (this.pools.morePools && short(counted(pools))) {
-      const known = new Set(pools.map((pool) => pool.address));
-      pools.push(...(await this.pools.morePools(mint)).filter((pool) => !known.has(pool.address)));
+      pools.push(...(await this.pools.morePools(mint, pools)));
     }
     const countedUsd = counted(pools);
     const needed = short(countedUsd);

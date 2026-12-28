@@ -50,8 +50,8 @@ export type TokenPools = {
 export interface PoolReader {
   /** The token's pools. `through` asks less, for a token another one is only sold through. */
   tokenPools(mint: string, role?: "token" | "through"): Promise<TokenPools>;
-  /** Pools that take more calls to find, for a token whose first pools cannot carry a usual sale. */
-  morePools?(mint: string): Promise<PoolSnapshot[]>;
+  /** Pools beyond the `known` ones that take more calls to find, for a token whose first pools cannot carry a usual sale. */
+  morePools?(mint: string, known: PoolSnapshot[]): Promise<PoolSnapshot[]>;
   /** Pools by address, read fresh with both sides' balances, as seen from the token `mint`. */
   readPools(addresses: string[], mint: string): Promise<Map<string, PoolSnapshot>>;
   moneyPrices(): Promise<Record<SellMoney, number>>;
