@@ -18,7 +18,7 @@ export interface VaultReader {
 /** The start of a pool account, in base64: enough for every vault address in SOLANA_POOL_PROGRAMS. */
 export type PoolAccount = { owner: string; lamports: number; data: [string, string] };
 /** A token account as the RPC parses it. */
-export type VaultAccount = { data?: { parsed?: { type?: string; info?: { mint?: string; tokenAmount?: { uiAmountString?: string } } } } };
+export type VaultAccount = { data?: { parsed?: { type?: string; info?: { owner?: string; mint?: string; tokenAmount?: { uiAmountString?: string } } } } };
 
 /** Bytes to read of each pool account. */
 export const POOL_HEAD_BYTES = 400;

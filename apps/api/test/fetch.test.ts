@@ -34,4 +34,16 @@ describe("a crowd of sell checks", () => {
     await vi.runAllTimersAsync();
     expect(await Promise.all(starts)).toEqual([0, 250, 500, 750, 1_000, 1_250, 1_500, 1_750, 2_000]);
   });
+
+  it("starts nothing while it rests, not even a call that already had its turn, and keeps the pace afterwards", async () => {
+    const pace = new Pace(4);
+    const starts = Array.from({ length: 4 }, () => pace.turn().then(() => Date.now() - 1_000_000));
+    await vi.advanceTimersByTimeAsync(300);
+    pace.rest(1_000);
+    await vi.runAllTimersAsync();
+    expect((await Promise.all(starts)).slice(0, 2)).toEqual([0, 250]);
+    const rested = (await Promise.all(starts)).slice(2);
+    expect(rested[0]).toBeGreaterThanOrEqual(1_300);
+    expect(rested[1]! - rested[0]!).toBeGreaterThanOrEqual(250);
+  });
 });

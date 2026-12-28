@@ -12,14 +12,22 @@ export const callFetch: typeof fetch = (input, init) => fetch(input, init);
  */
 export class Pace {
   private next = 0;
+  private restUntil = 0;
 
   constructor(private readonly perSecond: number) {}
 
   async turn(): Promise<void> {
-    const now = Date.now();
-    const at = Math.max(now, this.next);
-    this.next = at + 1_000 / this.perSecond;
-    if (at > now) await new Promise((resume) => setTimeout(resume, at - now));
+    do {
+      const now = Date.now();
+      const at = Math.max(now, this.next, this.restUntil);
+      this.next = at + 1_000 / this.perSecond;
+      if (at > now) await new Promise((resume) => setTimeout(resume, at - now));
+    } while (Date.now() < this.restUntil);
+  }
+
+  /** Starts nothing for `ms`, calls already in line included. */
+  rest(ms: number): void {
+    this.restUntil = Math.max(this.restUntil, Date.now() + ms);
   }
 }
 

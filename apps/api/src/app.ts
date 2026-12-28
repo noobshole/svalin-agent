@@ -206,7 +206,15 @@ export function createApp(config: AppConfig, deps: AppDependencies = {}) {
   // Helius's free plan allows 10 calls a second, 5 of them pool searches; a sell check can need 30.
   // Each kind has its own share: in one queue, searches held up behind other calls would leave it in a bunch.
   const [searches, others] = [new Pace(4), new Pace(5)];
-  const sellChain = new HeliusPortfolioSource(config.sell.solanaRpcUrl, undefined, undefined, undefined, (method) => (method === "getProgramAccounts" ? searches : others).turn());
+  const sellChain = new HeliusPortfolioSource(config.sell.solanaRpcUrl, undefined, undefined, undefined, {
+    turn: (method) => (method === "getProgramAccounts" ? searches : others).turn(),
+    // Every running copy of the API keeps its own time, so two together can pass the limit. Each then stops for a moment, not the same one.
+    refused: () => {
+      const ms = 500 + Math.random() * 1_500;
+      searches.rest(ms);
+      others.rest(ms);
+    },
+  });
   // One check can use ten searches, so more than four at once would keep everyone waiting.
   const sellPlaces = new Places(config.sell.poolsFrom === "exchanges" ? 4 : Number.POSITIVE_INFINITY, 10_000);
   const sellPools = config.sell.poolsFrom === "exchanges" ? new ExchangePools(sellChain) : new CoinGeckoPools(config.sell.coingeckoApiKey);

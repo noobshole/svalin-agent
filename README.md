@@ -118,7 +118,7 @@ Each step needs no account and no key.
 6. **The tests pass.**
 
    ```bash
-   pnpm install && pnpm build && pnpm test    # 395 API, 39 MCP and 5 website tests
+   pnpm install && pnpm build && pnpm test    # 404 API, 39 MCP and 5 website tests
    cd guard && cargo test                     # 201 tests: the vault, the registry, the check program
    ```
 
@@ -272,7 +272,7 @@ function, documented in [the methodology](docs/RISK_METHODOLOGY.md#solana-sell-c
 ### Where the pools come from
 
 Without a CoinGecko key, or with `SELL_POOLS=exchanges`, the check asks Meteora, Raydium and Orca for
-their own pool lists and finds PumpSwap's pools on Solana, because PumpSwap publishes no list
+their own pool lists and reads PumpSwap's pools on Solana, because PumpSwap publishes no list
 ([`exchange-pools.ts`](apps/api/src/sell/exchange-pools.ts)). Solana says whether a pool was in use a
 day ago where the exchange does not, and Pyth's accounts there price SOL, USDC and USDT. If an exchange
 is down and the rest cannot carry the sale, the answer is an error, never a verdict. With a key the

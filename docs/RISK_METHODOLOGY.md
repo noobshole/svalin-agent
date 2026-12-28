@@ -380,10 +380,13 @@ there is a `COINGECKO_API_KEY`, and the exchanges when there is none. Every answ
 names the source it used.
 
 - *The exchanges and Solana* (`exchange-pools.ts`). The 12 most traded pools each of Meteora DLMM,
-  Meteora DAMM v2, Raydium and Orca (6 for a token it is sold through), from their own free lists. PumpSwap publishes none, so its pools
-  are found on Solana by the token's address (`getProgramAccounts`). When all of these cannot carry a
-  $1,000 sale, Meteora DLMM Pro, the launch curves of pump.fun, Meteora and Raydium, ZeroFi, Byreal and
-  PancakeSwap are searched the same way. 30 pools are kept, the most money first, and at most 10 of them paired with another token, so fakes listing
+  Meteora DAMM v2, Raydium and Orca (6 for a token it is sold through), from their own free lists. PumpSwap publishes none and has too
+  many accounts to search, so the pools pump.fun opened there against SOL and USDC are read at the addresses its program gives
+  them. In a sample taken on 28 December 2026 those were 2,476 of the 2,490 PumpSwap pools holding $500 or more. When all of these
+  cannot carry a $1,000 sale, Meteora DLMM Pro, the launch curves of pump.fun, Meteora and Raydium, ZeroFi, Byreal and
+  PancakeSwap are searched on Solana by the token's address (`getProgramAccounts`), and the owners of the token's 20 largest accounts
+  (`getTokenLargestAccounts`) are checked for pools, which finds PumpSwap pools somebody else opened. One that is not
+  among them is missed, and so is one of a token this token is sold through, so such a token can be judged worse than it is. 30 pools are kept, the most money first, and at most 10 of them paired with another token, so fakes listing
   billions cannot push out a real one. Prices of SOL, USDC and USDT are Pyth's, read from Solana when
   they are fully verified, under 10 minutes old and certain to within 2%, else Raydium's.
 - *CoinGecko* (`coingecko.ts`). The first 20 pools its on-chain API lists, the busiest first, with both
@@ -401,7 +404,8 @@ another token. A pool left over is `too-small` and not counted, so a token whose
 bigger pools that turn out new or idle can be judged worse than it is.
 
 Each copy of the API works on 4 tokens at a time from this source, to stay inside its Solana provider's
-rate limit. Others wait up to 10 seconds for a place and then get a 503 with the code `busy`.
+rate limit. Others wait up to 10 seconds for a place and then get a 503 with the code `busy`. When the
+provider refuses a call all the same, that copy pauses for up to 2 seconds and asks again, at most 3 times.
 
 If an exchange does not answer, the token is judged by the rest when they can carry the $1,000 sale.
 When they cannot, the check fails with a 503 rather than blame the token for the outage.
