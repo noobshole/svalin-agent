@@ -29,13 +29,23 @@ export const NEAR_TOKEN_TRIAL_STARTS = { day: "2026-12-01", label: "1 December 2
 export type BackingHistory = Record<string, { since: number; points: [number, number][] }>;
 
 /**
+ * The readings of the last 24 hours. With `bridge` the last one before them counts too, so when builds are
+ * more than a day apart, money that arrived in between is not taken for money that was there all along.
+ */
+function inHold(points: [number, number][], now: number, bridge: boolean): [number, number][] {
+  const recent = points.filter(([at]) => now - at <= BACKING_HOLD_MS);
+  const before = bridge ? points.filter(([at]) => now - at > BACKING_HOLD_MS).at(-1) : undefined;
+  return before ? [before, ...recent] : recent;
+}
+
+/**
  * Adds this edition's backing to the history. A token without backing drops out, so backing that
  * appears or comes back starts its 24 hours again. With no earlier history (the first v1 edition),
  * every token that has backing counts as established. So do registry tokens (wNEAR, stablecoins,
  * liquid staking): they are vetted and long established, so the hold has no new pool to guard
  * against, and the lowest backing they had over the last 24 hours still counts.
  */
-export function recordBacking(previous: BackingHistory | null, depth: ReadonlyMap<string, number>, now: number): BackingHistory {
+export function recordBacking(previous: BackingHistory | null, depth: ReadonlyMap<string, number>, now: number, bridge = false): BackingHistory {
   const history: BackingHistory = {};
   for (const [contract, usd] of depth) {
     const backing = Math.round(usd);
@@ -43,7 +53,7 @@ export function recordBacking(previous: BackingHistory | null, depth: ReadonlyMa
     const prior = previous?.[contract];
     history[contract] = {
       since: prior ? prior.since : previous === null || lookupToken("near", contract) ? 0 : now,
-      points: [...(prior?.points ?? []).filter(([at]) => at < now && now - at <= BACKING_HOLD_MS), [now, backing]],
+      points: [...inHold((prior?.points ?? []).filter(([at]) => at < now), now, bridge), [now, backing]],
     };
   }
   return history;
@@ -53,11 +63,11 @@ export function recordBacking(previous: BackingHistory | null, depth: ReadonlyMa
  * The backing each token is graded on: the lowest value seen over the last 24 hours, or 0 if its
  * backing appeared less than 24 hours ago. A pool added this morning cannot lift a grade today.
  */
-export function heldDepth(history: BackingHistory, now: number): Map<string, number> {
+export function heldDepth(history: BackingHistory, now: number, bridge = false): Map<string, number> {
   const held = new Map<string, number>();
   for (const [contract, { since, points }] of Object.entries(history)) {
     if (now - since < BACKING_HOLD_MS) continue;
-    const recent = points.filter(([at]) => now - at <= BACKING_HOLD_MS).map(([, usd]) => usd);
+    const recent = inHold(points, now, bridge).map(([, usd]) => usd);
     if (recent.length > 0) held.set(contract, Math.min(...recent));
   }
   return held;
