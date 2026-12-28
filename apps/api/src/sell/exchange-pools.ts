@@ -22,6 +22,7 @@ import { callFetch } from "../lib/fetch.js";
 import type { HeliusPortfolioSource } from "../sources/helius-source.js";
 import type { PoolReader, TokenPools } from "./coingecko.js";
 import type { PoolSnapshot } from "./engine.js";
+import { MAP_SPEAKS_FOR_S, type Mapped, type PoolMap } from "./pool-map.js";
 import { addressBytes, programAddress } from "./program-address.js";
 import { ADDRESS_BYTES, nativeHoldings, vaultAddresses, type PoolAccount } from "./vaults.js";
 
@@ -82,6 +83,17 @@ const DEX: Record<string, string> = {
   LanMV9sAd7wArD4vJFi2qDdfnVhFxYSUg6eADduJ3uj: "raydium-launchlab",
 };
 
+/** The exchanges with lists, and Orca's first pools, which its list leaves out: read from Solana when the map of pools names them. */
+const LISTED_DEX: Record<string, string> = {
+  "675kPX9MHTjS2zt1qfr1NYHuzeLXfQM9H24wFSUt1Mp8": "raydium",
+  CPMMoo8L3F4NbTegBCKVNunggL7H1ZpdTHKxQB5qKP1C: "raydium",
+  [RAYDIUM_CLMM]: "raydium-clmm",
+  LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo: "meteora",
+  cpamdpZCGKUy5JxQXB4dcpGPiikHawvSWAd6mEn1sGG: "meteora-damm-v2",
+  whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc: "orca",
+  "9W959DqEETiGZocYWCQPaJ6sBmUzgfxXfqGeTEdp3aQP": "orca",
+};
+
 /** Pyth's price accounts on Solana, and the feed each must carry. */
 const PYTH_RECEIVER = "rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ";
 const PYTH: Record<SellMoney, { account: string; feed: string }> = {
@@ -94,6 +106,7 @@ const PYTH_MAX_AGE_S = 10 * 60;
 const PYTH_MAX_SPREAD = 0.02;
 
 const MONEY = SOLANA_SELL_MONEY as Record<string, SellMoney>;
+const MONEY_UNITS: Record<SellMoney, number> = { SOL: 9, USDC: 6, USDT: 6 };
 
 /** Past this no amount, price or volume is real, and a sum of a few could stop being a number. */
 const ABSURD = 1e30;
@@ -109,8 +122,8 @@ type TokenName = { symbol: string | null; name: string | null };
 /** An account that is, or may be, a pool. */
 type FoundAccount = { address: string; account: PoolAccount };
 /** One side of a listed pool. */
-type Side = TokenName & { mint: string; balance: number | null; usd: number | null };
-type Listed = { address: string; dex: string; base: Side; quote: Side; /** One base token in quote tokens. */ price: number | null; reserveUsd: number; createdAt: string | null; volume24hUsd: number };
+export type Side = TokenName & { mint: string; balance: number | null; usd: number | null };
+export type Listed = { address: string; dex: string; base: Side; quote: Side; /** One base token in quote tokens. */ price: number | null; reserveUsd: number; createdAt: string | null; volume24hUsd: number };
 
 type MeteoraToken = { address?: string; symbol?: string; name?: string; price?: number };
 type MeteoraPool = { address?: string; token_x?: MeteoraToken; token_y?: MeteoraToken; token_x_amount?: number; token_y_amount?: number; created_at?: number; tvl?: number; current_price?: number; volume?: { "24h"?: number } };
@@ -210,21 +223,28 @@ export class ExchangePools implements PoolReader {
     private readonly fetchImpl: FetchLike = callFetch,
     private readonly timeoutMs = 8_000,
     private readonly now: () => number = Date.now,
+    /** Where each token's pools are, listed ahead of time. Without it every token is searched for. */
+    private readonly map: Pick<PoolMap, "of"> | null = null,
   ) {}
 
   async tokenPools(mint: string, role: "token" | "through" = "token"): Promise<TokenPools> {
-    const sources: [string, Promise<Listed[]>][] = [
-      ["Meteora", this.list(`https://dlmm.datapi.meteora.ag/pools?query=${mint}&page_size=${LIST_SIZE[role]}&sort_by=volume_24h:desc`, (pool) => meteoraPool("meteora", pool as MeteoraPool))],
-      ["Meteora", this.list(`https://damm-v2.datapi.meteora.ag/pools?query=${mint}&page_size=${LIST_SIZE[role]}&sort_by=volume_24h:desc`, (pool) => meteoraPool("meteora-damm-v2", pool as MeteoraPool))],
-      ["Raydium", this.list(`https://api-v3.raydium.io/pools/info/mint?mint1=${mint}&poolType=all&poolSortField=volume24h&sortType=desc&pageSize=${LIST_SIZE[role]}&page=1`, (pool) => raydiumPool(pool as RaydiumPool))],
-      ["Orca", this.list(`https://api.orca.so/v2/solana/pools?token=${mint}&size=${LIST_SIZE[role]}&sortBy=volume24h&sortDirection=desc`, (pool) => orcaPool(pool as OrcaPool))],
+    const mapped = this.map?.of(mint) ?? Promise.resolve(null);
+    /** Each list: its exchange, its name on the map, and its answer. */
+    const sources: [string, string, Promise<Listed[]>][] = [
+      ["Meteora", "meteora", this.list(`https://dlmm.datapi.meteora.ag/pools?query=${mint}&page_size=${LIST_SIZE[role]}&sort_by=volume_24h:desc`, (pool) => meteoraPool("meteora", pool as MeteoraPool))],
+      ["Meteora", "meteora-damm-v2", this.list(`https://damm-v2.datapi.meteora.ag/pools?query=${mint}&page_size=${LIST_SIZE[role]}&sort_by=volume_24h:desc`, (pool) => meteoraPool("meteora-damm-v2", pool as MeteoraPool))],
+      ["Raydium", "raydium", this.list(`https://api-v3.raydium.io/pools/info/mint?mint1=${mint}&poolType=all&poolSortField=volume24h&sortType=desc&pageSize=${LIST_SIZE[role]}&page=1`, (pool) => raydiumPool(pool as RaydiumPool))],
+      ["Orca", "orca", this.list(`https://api.orca.so/v2/solana/pools?token=${mint}&size=${LIST_SIZE[role]}&sortBy=volume24h&sortDirection=desc`, (pool) => orcaPool(pool as OrcaPool))],
     ];
-    const [prices, found, ...lists] = await Promise.all([
+    const [prices, onMap, found, ...lists] = await Promise.all([
       this.moneyPrices(),
-      settle(this.pumpSwap(mint, role)),
-      ...sources.map(([, list]) => settle(list)),
+      mapped,
+      settle(mapped.then((known) => this.knownPlaces(mint, role, known))),
+      ...sources.map(([, , list]) => settle(list)),
     ]);
-    const unread = [...new Set(sources.flatMap(([name], index) => (lists[index] ? [] : [name])).concat(found ? [] : ["PumpSwap"]))];
+    // A list that does not answer is not missed when the map already named that exchange's pools and they were read.
+    const missed = sources.flatMap(([exchange, list], index) => (lists[index] || (found && this.mapSpeaksFor(onMap, list)) ? [] : [exchange]));
+    const unread = [...new Set(missed.concat(found ? [] : ["PumpSwap"]))];
     if (!found && lists.every((list) => !list)) throw unavailable("No exchange answered.");
 
     // The list searches by text as well as by address, so a pool that does not hold the token is dropped.
@@ -242,8 +262,11 @@ export class ExchangePools implements PoolReader {
     // A token traded only where there are no lists still has its own record of its name.
     if (!names.has(mint) && found) names.set(mint, found.name);
 
-    const fromLists = listed.map((pool) => fromList(pool, mint, usd));
-    const pools = [...fromLists, ...(await this.priceFound((found?.pools ?? []).filter((pool) => useful(pool.baseMint, pool.quoteMint)), fromLists, mint, prices, usd))];
+    // A pool both listed and read keeps its listing, for its volume and for what it claims, and what it really holds.
+    const read = new Map((found?.pools ?? []).map((pool) => [pool.address, pool]));
+    const fromLists = listed.map((pool) => withRead(fromList(pool, mint, usd), read.get(pool.address)));
+    const listedNow = new Set(listed.map((pool) => pool.address));
+    const pools = [...fromLists, ...(await this.priceFound([...read.values()].filter((pool) => !listedNow.has(pool.address) && useful(pool.baseMint, pool.quoteMint)), fromLists, mint, prices, usd))];
     const kept = busiest(unique(pools), mint, prices).map((pool) => ({ ...pool, name: pool.name || pairName(pool, names) }));
     const own = names.get(mint);
     return { symbol: own?.symbol ?? null, name: own?.name ?? null, pools: await this.prove(kept, mint, prices, PROOF_CALLS[role]), unread };
@@ -254,7 +277,12 @@ export class ExchangePools implements PoolReader {
     const prices = await this.moneyPrices();
     const usd = new Map<string, number>(Object.entries(MONEY).map(([address, money]) => [address, prices[money]]));
     const curveAddress = programAddress(PUMP_FUN, ["bonding-curve", addressBytes(mint)]);
-    const [searched, held] = await Promise.all([this.search(MORE, mint), this.heldByPools(mint, curveAddress)]);
+    // An exchange the map looked through whole within a day has no pool of this token that is old enough to count and not on it.
+    const mapped = (await this.map?.of(mint)) ?? null;
+    const [searched, held] = await Promise.all([
+      this.search(MORE.filter(([program]) => !this.mapSpeaksFor(mapped, program)), mint),
+      this.mapSpeaksFor(mapped, PUMPSWAP) ? this.chain.accountHeads([curveAddress]) : this.heldByPools(mint, curveAddress),
+    ]);
     const curve = pumpCurve(held.find((entry) => entry.address === curveAddress), mint, prices.SOL);
     // A pool already looked into would only take the place of a new one.
     const seen = new Set(known.map((pool) => pool.address));
@@ -294,15 +322,41 @@ export class ExchangePools implements PoolReader {
     return value;
   }
 
-  /** The PumpSwap pools pump.fun opened for the token, at the addresses its program gives them, and in the same call the token's own record of its name. */
-  private async pumpSwap(mint: string, role: "token" | "through"): Promise<{ pools: PoolSnapshot[]; name: TokenName }> {
+  /**
+   * Whether the map answers for this exchange: the token is on it, and all the exchange's pools were looked
+   * through within a day. A pool made since is under a day old, so it would not count.
+   */
+  private mapSpeaksFor(mapped: Mapped | null, exchange: string): boolean {
+    return mapped !== null && mapped.pools.length > 0 && this.now() / 1000 - (mapped.read[exchange] ?? 0) <= MAP_SPEAKS_FOR_S;
+  }
+
+  /**
+   * The pools whose addresses are known without a search: the PumpSwap pools pump.fun opened for the token,
+   * at the addresses its program gives them, and those on the map. The same call reads the token's own record of its name.
+   */
+  private async knownPlaces(mint: string, role: "token" | "through", mapped: Mapped | null): Promise<{ pools: PoolSnapshot[]; name: TokenName }> {
     const token = addressBytes(mint);
     const creator = addressBytes(programAddress(PUMP_FUN, ["pool-authority", token]));
     const wanted = PUMP_FUN_MONEY.map((money) => programAddress(PUMPSWAP, ["pool", FIRST_POOL, creator, token, addressBytes(money)]));
     if (role === "token") wanted.push(programAddress(METAPLEX, ["metadata", addressBytes(METAPLEX), token]));
-    const accounts = await this.chain.accountHeads(wanted);
+    const onMap = new Map((mapped?.pools ?? []).slice(0, FOUND_KEPT - PUMP_FUN_MONEY.length).map((pool) => [pool.address, pool]));
+    const accounts = await this.chain.accountHeads([...new Set([...wanted, ...onMap.keys()])]);
     const record = accounts.find(({ account }) => account.owner === METAPLEX);
-    return { pools: await this.readFound(accounts, mint), name: metaplexName(record && Buffer.from(record.account.data[0], "base64")) };
+    const pools = (await this.readFound(accounts, mint, onMap)).map((pool) => {
+      const entry = onMap.get(pool.address);
+      return entry ? this.withMap(pool, entry, mapped!.at, mint) : pool;
+    });
+    return { pools, name: metaplexName(record && Buffer.from(record.account.data[0], "base64")) };
+  }
+
+  /** What the map adds to a pool just read: whether it is a day old, and whether its money moved within a day. */
+  private withMap(pool: PoolSnapshot, entry: Mapped["pools"][number], mapAt: number, mint: string): PoolSnapshot {
+    const dayAgo = (this.now() - DAY_MS) / 1000;
+    const [money, balance] = pool.baseMint === mint ? [pool.quoteMint, pool.quoteBalance] : [pool.baseMint, pool.baseBalance];
+    const decimals = MONEY_UNITS[MONEY[money]!];
+    // The balance changed since the map was made, or between two builds of it: somebody used the pool.
+    const moved = entry.movedSince >= dayAgo || (mapAt >= dayAgo && decimals !== undefined && balance !== entry.moneyRaw / 10 ** decimals);
+    return { ...pool, ...(entry.since > 0 && entry.since <= dayAgo ? { dayOld: true } : {}), ...(moved ? { tradedToday: true } : {}) };
   }
 
   /**
@@ -322,9 +376,9 @@ export class ExchangePools implements PoolReader {
     return (await Promise.all(wanted.map(({ program, offset }) => this.chain.poolsNaming(program, offset, mint)))).flat();
   }
 
-  /** The pools among these accounts that hold the token, with what their vaults hold. */
-  private async readFound(accounts: FoundAccount[], mint: string): Promise<PoolSnapshot[]> {
-    const pools = accounts.filter(({ account }) => account.owner in DEX);
+  /** The pools among these accounts that hold the token, with what their vaults hold. A pool of an exchange that has a list is taken only from the map. */
+  private async readFound(accounts: FoundAccount[], mint: string, onMap: ReadonlyMap<string, unknown> = new Map()): Promise<PoolSnapshot[]> {
+    const pools = accounts.filter(({ address, account }) => account.owner in DEX || (onMap.has(address) && account.owner in LISTED_DEX));
     // Anyone can open pools for a token: BONK had 121 on PumpSwap on 26 December 2026, five of them against money.
     // Past what one call reads, those paired with money come first, the largest first, so empty ones cannot crowd out a real one.
     const kept = [...new Map(pools.map(({ address, account }) => [address, { address, account, ...rank(account) }])).values()]
@@ -338,7 +392,7 @@ export class ExchangePools implements PoolReader {
     return kept.flatMap((pool, index) => {
       const [base, quote] = [amounts[index * 2], amounts[index * 2 + 1]];
       if (!base || !quote || (base.mint !== mint && quote.mint !== mint)) return [];
-      return [fromSolana(pool.address, DEX[pool.program]!, { mint: base.mint, balance: base.amount }, { mint: quote.mint, balance: quote.amount })];
+      return [fromSolana(pool.address, (DEX[pool.program] ?? LISTED_DEX[pool.program])!, { mint: base.mint, balance: base.amount }, { mint: quote.mint, balance: quote.amount })];
     });
   }
 
@@ -414,12 +468,12 @@ export class ExchangePools implements PoolReader {
 
   /** No start date from the exchange, and not yet found to be a day old. A pool once found so stays that way. */
   private isAgeless(pool: PoolSnapshot): boolean {
-    return pool.createdAt === null && !this.recent.get(pool.address)?.pool.dayOld;
+    return pool.createdAt === null && !pool.dayOld && !this.recent.get(pool.address)?.pool.dayOld;
   }
 
   /** The most calls it can take to know the pool's age and whether it trades. */
   private questions(pool: PoolSnapshot): number {
-    return Number(this.isAgeless(pool)) + Number(pool.volume24hUsd === null);
+    return Number(this.isAgeless(pool)) + Number(needsTrades(pool));
   }
 
   private async look(pool: PoolSnapshot, dayAgo: () => Promise<string>): Promise<{ pool: PoolSnapshot; calls: number }> {
@@ -427,7 +481,7 @@ export class ExchangePools implements PoolReader {
     let dayOld = pool.createdAt !== null ? undefined : this.isAgeless(pool) ? undefined : true;
     const answer = { ...pool };
     let calls = 0;
-    if (pool.volume24hUsd === null) {
+    if (needsTrades(pool)) {
       calls += 1;
       const { last, oldest, all } = await this.chain.records(pool.address);
       answer.tradedToday = last !== null && last >= since;
@@ -499,6 +553,16 @@ function moneySize(pool: PoolSnapshot, mint: string, prices: Record<SellMoney, n
   const money = MONEY[tokenIsBase ? pool.quoteMint : pool.baseMint];
   const balance = tokenIsBase ? pool.quoteBalance : pool.baseBalance;
   return money ? (balance ?? 0) * prices[money] : pool.reserveUsd / 2;
+}
+
+/** Neither a volume from a list nor a sign of use from the map. */
+const needsTrades = (pool: PoolSnapshot): boolean => pool.volume24hUsd === null && !pool.tradedToday;
+
+/** A listed pool with what its own accounts hold, when they were read. */
+function withRead(listed: PoolSnapshot, read: PoolSnapshot | undefined): PoolSnapshot {
+  if (!read) return listed;
+  const held = { ...read.held };
+  return { ...listed, baseBalance: listed.baseBalance ?? held[listed.baseMint] ?? null, quoteBalance: listed.quoteBalance ?? held[listed.quoteMint] ?? null, held, ...(read.dayOld ? { dayOld: true } : {}) };
 }
 
 const paysMoney = (pool: PoolSnapshot, mint: string) => (pool.baseMint === mint ? pool.quoteMint : pool.baseMint) in MONEY;

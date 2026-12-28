@@ -90,6 +90,8 @@ const envSchema = z.object({
   // It has its own free budget, apart from the 10 shared calls.
   COINGECKO_API_KEY: optionalString,
   SELL_POOLS: optionalString.pipe(z.enum(["coingecko", "exchanges"]).optional()),
+  // The folder with the Solana Index build's map of pools (00.json to ff.json), for SELL_POOLS=exchanges. Without it every token is searched for.
+  SELL_POOL_MAP_URL: optionalString.pipe(z.url().optional()),
   SELL_REQUESTS_PER_DAY: z.coerce.number().int().nonnegative().default(30),
   SELL_REQUESTS_PER_DAY_GLOBAL: optionalString.transform((value) => (value === undefined ? undefined : Number(value))).pipe(z.number().int().nonnegative().optional()),
 
@@ -238,6 +240,7 @@ export function loadConfig(source: Record<string, string | undefined> = process.
     sell: {
       coingeckoApiKey: env.COINGECKO_API_KEY,
       poolsFrom,
+      poolMapUrl: env.SELL_POOL_MAP_URL?.replace(/\/+$/, ""),
       // Mints are read from the same Solana RPC as wallets; Solana's public RPC when none is set.
       solanaRpcUrl: heliusRpcUrl ?? PUBLIC_SOLANA_RPC,
       perDay: env.SELL_REQUESTS_PER_DAY,

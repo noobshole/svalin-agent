@@ -116,6 +116,8 @@ export const SOLANA_POOL_PROGRAMS: Readonly<Record<string, SolanaPoolProgram>> =
   dbcij3LWUppWqq96dh6gJWwBifmcGfLSB5D4DuSMaqN: { name: "Meteora DBC", vaults: [168, 200], mints: [136] },
   dPro1D5wiqnGMH8vMDG23jh35btTHoWdyqXjqkqxe8n: { name: "Meteora DLMM Pro", vaults: [72, 104], mints: [8, 40] },
   whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc: { name: "Orca", vaults: [133, 213] },
+  // Orca's first pools, which its list leaves out: $1.2 million of SOL, USDC and USDT on 28 December 2026.
+  "9W959DqEETiGZocYWCQPaJ6sBmUzgfxXfqGeTEdp3aQP": { name: "Orca", vaults: [35, 67], mints: [131, 163] },
   HpNfyc2Saw7RKkQd8nEL4khUcuPhQ7WwY1B2qjx8jxFq: { name: "PancakeSwap", vaults: [137, 169], mints: [73, 105] },
   MNFSTqtC93rEfYHB6hF82sKdZpUDFWkViLByLd1k1Ms: { name: "Manifest", vaults: [80, 112] },
   REALQqNEomY6cQGZJUGwywTBD2UmDT32rZcNnfxQ5N2: { name: "Byreal", vaults: [137, 169], mints: [73, 105] },

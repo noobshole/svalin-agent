@@ -7,22 +7,38 @@ import { ApiError } from "./errors.js";
 export const callFetch: typeof fetch = (input, init) => fetch(input, init);
 
 /**
- * Spreads calls to one provider so that no more than `perSecond` start in a second. Only a time is
- * shared between requests, never a promise: on Cloudflare Workers one request must not wait on another's I/O.
+ * Spreads calls to one provider so that no more than `perSecond` start in a second, and no more than
+ * `heavyPerSecond` of the heavy kind, such as pool searches. A light call takes any gap the heavy ones
+ * leave. Only times are shared between requests, never a promise: on Cloudflare Workers one request must
+ * not wait on another's I/O.
  */
 export class Pace {
-  private next = 0;
+  /** Starts already given out, the earliest first. */
+  private starts: { at: number; heavy: boolean }[] = [];
   private restUntil = 0;
 
-  constructor(private readonly perSecond: number) {}
+  constructor(
+    private readonly perSecond: number,
+    private readonly heavyPerSecond = perSecond,
+  ) {}
 
-  async turn(): Promise<void> {
+  async turn(heavy = false): Promise<void> {
     do {
       const now = Date.now();
-      const at = Math.max(now, this.next, this.restUntil);
-      this.next = at + 1_000 / this.perSecond;
+      const at = this.reserve(Math.max(now, this.restUntil), heavy);
       if (at > now) await new Promise((resume) => setTimeout(resume, at - now));
     } while (Date.now() < this.restUntil);
+  }
+
+  /** The first moment from `from` on that is far enough from every start already given out. */
+  private reserve(from: number, heavy: boolean): number {
+    const apart = (other: { heavy: boolean }) => 1_000 / (heavy && other.heavy ? this.heavyPerSecond : this.perSecond);
+    this.starts = this.starts.filter((start) => start.at + 1_000 / this.heavyPerSecond > from);
+    let at = from;
+    for (const start of this.starts) if (Math.abs(at - start.at) < apart(start)) at = start.at + apart(start);
+    const place = this.starts.findIndex((start) => start.at > at);
+    this.starts.splice(place < 0 ? this.starts.length : place, 0, { at, heavy });
+    return at;
   }
 
   /** Starts nothing for `ms`, calls already in line included. */

@@ -318,6 +318,30 @@ reuses v1's market data. Its first run starts from v1's backing history, so on i
 token is graded on the lowest of v1's backing over the last 24 hours and v2's own, and backing that
 only v2 sees waits its 24 hours.
 
+## Svalin Index for Solana: `solana-token-backing-v1`
+
+Built, not published yet. The same bands and the same 24-hour hold as on NEAR, for every Solana token with
+$3,000 or more behind it. A token's **real backing** is the SOL, USDC and USDT in its pools' own accounts.
+
+- **Where the pools are.** Meteora (DLMM and DAMM v2), Raydium and Orca publish lists. PumpSwap, DLMM Pro, ZeroFi, Byreal,
+  PancakeSwap and Orca's first pools, which its list leaves out, are looked through on Solana itself: PumpSwap once a day,
+  the rest at each build. A list only says where a pool is. What it holds is read from the pool's two accounts on Solana,
+  each of which must hold the token it is said to hold, and an account named by two pools counts once.
+- **Holding for 24 hours.** The first build grades nothing above F, because nothing has been seen for a day yet;
+  `notYetHeldUsd` shows what is there now. When builds are more than a day apart, the last reading before the 24 hours counts too.
+- **Money nobody uses.** The grade counts money that is there, used or not. When it would be lower without the pools whose
+  balance has not moved for 24 hours, `idleUsd` says how much sits in those. The sell check does not count such pools, so it can
+  block a token that has a grade here.
+- **Outages.** Known pools are remembered, so an exchange that does not answer hides new pools only and lowers no grade.
+  Solana refusing to answer stops the build, and an edition that loses a third of its tokens, or whose money jumps, is refused by the
+  same guard as NEAR's.
+- **Names and prices** are shown beside the grade and are no part of it. Names are read again for every edition, and a symbol that copies
+  a well-known token's is marked (`imitates`).
+
+Not seen: private market makers, Meteora DAMM v1, FluxBeam and the smaller exchanges not named above, and a pool paired
+with any other token. Money placed on one side of a concentrated pool counts whole, though a sale may not reach it. The
+grade says what is there now, not who can take it out.
+
 ## Payee check: allow, caution or block
 
 `GET /v1/check/{address}` (version `2026-12.2`, `apps/api/src/risk/check.ts`) answers a different
@@ -327,7 +351,7 @@ deterministic: data sources gather the signals, and one pure function judges the
 | Signal | Verdict |
 | --- | --- |
 | A token contract, a Solana program or token account, or a NEAR named account that does not exist | block |
-| A Solana trading pool (an account owned by one of the 21 pool programs in `SOLANA_POOL_PROGRAMS`, read from the pools of the 40 exchanges CoinGecko listed on 13 December 2026), or Solana's burn address | block |
+| A Solana trading pool (an account owned by one of the 22 pool programs in `SOLANA_POOL_PROGRAMS`, read from the pools of the 40 exchanges CoinGecko listed on 13 December 2026, and Orca's first program), or Solana's burn address | block |
 | Looks like an address the payer paid recently: the same first and last four characters but a different address (addresses of 32 characters or more) | block |
 | A NEAR name that reads like one the payer paid recently: the same once 0/o, 1/l, 5/s, rn/m and vv/w are folded and dashes, underscores and dots dropped (binance-hot.near and binancehot.near) | block |
 | A NEAR name one letter away from one the payer paid recently, after the same folding, when both names are 8 characters or more before their top-level suffix | caution |
@@ -389,6 +413,14 @@ names the source it used.
   among them is missed, and so is one of a token this token is sold through, so such a token can be judged worse than it is. 30 pools are kept, the most money first, and at most 10 of them paired with another token, so fakes listing
   billions cannot push out a real one. Prices of SOL, USDC and USDT are Pyth's, read from Solana when
   they are fully verified, under 10 minutes old and certain to within 2%, else Raydium's.
+  With a map of pools (`SELL_POOL_MAP_URL`, `pool-map.ts`) the places are known ahead of time. The Solana Index build
+  (`scripts/solana-index.ts`) looks through all of PumpSwap once a day and the other exchanges every time, and lists the pools of every token
+  with $2,000 or more of SOL, USDC and USDT behind it. The check then reads up to 28 of the token's mapped pools at once and
+  searches only the launch curves. The map says where to look, never how much is there: every balance is still read from
+  Solana for the answer, and an old map can only leave a pool out. It also saves questions about age and
+  trades: a pool first seen over a day ago is a day old, and one whose balance changed within a day is in use. An exchange
+  not looked through for 24 hours is searched as before, and so is everything for a token that is not on the map or when
+  the map cannot be read.
 - *CoinGecko* (`coingecko.ts`). The first 20 pools its on-chain API lists, the busiest first, with both
   sides' balances (`include_composition`) for the pools that could count.
 
@@ -414,7 +446,7 @@ When they cannot, the check fails with a 503 rather than blame the token for the
 2026, of 528 pools compared, 6 listed $12,000 to $18,500 of SOL each while their vaults held less
 than a cent. So for each pool the lower of the listed balance and the vault's counts; the vault can
 also be higher, because it keeps fees that belong to others. A pool holding under a tenth of what it
-lists is `emptied` and not counted, and a pool that no longer exists holds nothing. The vaults of 19
+lists is `emptied` and not counted, and a pool that no longer exists holds nothing. The vaults of 20
 pool programs are read by their place in the pool's account, and a pump.fun curve by its own SOL
 (`SOLANA_POOL_PROGRAMS`). HumidiFi's accounts, and the few programs not in that list,
 do not say where their vaults are, so those pools count by their listing alone (about 3% of the

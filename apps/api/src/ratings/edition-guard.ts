@@ -1,5 +1,8 @@
 import { lookupToken } from "@svalin-agent/chain-config";
-import type { NearTokenIndex } from "@svalin-agent/shared";
+import type { TokenGrade } from "@svalin-agent/shared";
+
+/** An edition's rows, NEAR's or Solana's: the token first, its backing in USD fourth and its grade fifth. */
+type Graded = { rows: readonly (readonly [token: string, symbol: string, priceUsd: number | null, backingUsd: number, grade: TokenGrade, ...unknown[]])[] };
 
 /**
  * The Index's circuit breaker. Within a few hours real markets do not lose a third of their tokens,
@@ -11,10 +14,10 @@ import type { NearTokenIndex } from "@svalin-agent/shared";
  * from before late November 2026 do not grade them.
  * Returns why the new edition looks wrong, or null when it looks like a normal market.
  */
-export function editionAnomaly(previous: NearTokenIndex, next: NearTokenIndex): string | null {
-  const unvetted = (index: NearTokenIndex) => index.rows.filter((row) => !lookupToken("near", row[0]));
-  const graded = (index: NearTokenIndex) => unvetted(index).filter((row) => row[4] !== "F").length;
-  const backing = (index: NearTokenIndex) => unvetted(index).reduce((sum, row) => sum + row[3], 0);
+export function editionAnomaly(previous: Graded, next: Graded, isVetted: (token: string) => boolean = (token) => lookupToken("near", token) !== undefined): string | null {
+  const unvetted = (index: Graded) => index.rows.filter((row) => !isVetted(row[0]));
+  const graded = (index: Graded) => unvetted(index).filter((row) => row[4] !== "F").length;
+  const backing = (index: Graded) => unvetted(index).reduce((sum, row) => sum + row[3], 0);
   const usd = (value: number) => `$${Math.round(value).toLocaleString("en-US")}`;
 
   if (next.rows.length < previous.rows.length * 0.7) {
