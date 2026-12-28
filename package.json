@@ -22,7 +22,8 @@
     ],
     "overrides": {
       "next>postcss": "^8.5.30",
-      "postcss-selector-parser": "^7.1.6",
+      "axios": "^1.22.0",
+      "postcss-selector-parser": "^7.1.8",
       "body-parser": "^2.4.0",
       "fast-uri": "^3.1.9",
       "qs": "^6.16.1",
@@ -31,7 +32,7 @@
       "vite": "^8.3.7",
       "semver": "^7.8.6",
       "follow-redirects": "^1.16.2",
-      "@modelcontextprotocol/sdk>hono": "^4.13.19",
+      "@modelcontextprotocol/sdk>hono": "^4.13.26",
       "@modelcontextprotocol/sdk>@hono/node-server": "^2.1.9",
       "zod": "^4.6.6"
     }

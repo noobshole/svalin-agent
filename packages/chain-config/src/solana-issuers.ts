@@ -1,5 +1,5 @@
 // Made by scripts/solana-issuers.mjs from CoinGecko's categories and the mints on Solana. Do not edit by hand.
-// 2026-12-18: 690 tokens from 9 issuers.
+// 2026-12-28: 699 tokens from 9 issuers.
 import type { IssuedKind, SolanaIssuer } from "./issuers.js";
 
 export const SOLANA_ISSUERS: readonly SolanaIssuer[] = [
@@ -34,6 +34,7 @@ export const SOLANA_ISSUED_TOKENS: Readonly<Record<string, readonly [number, Iss
   "Xs8S1uUs1zvS2p7iwtsG3b6fkhpvmwz4GYU3gWAmWHZ": [0, "fund"],
   "Xs8drBWy3Sd5QY3aifG9kt9KFs2K3PGZmx7jWrsrk57": [0, "stock"],
   "Xs8w8HvDjT1DxYeHzhSkRT8wYUahJB9kRC7Fuiic2Hf": [0, "stock"],
+  "XsAk6BoV4kBXUM6WXodKyM21CN92G9jArwAzFvbh3LX": [0, "fund"],
   "XsApJFV9MAktqnAc6jqzsHVujxkGm9xcSUffaBoYLKC": [0, "stock"],
   "XsAsZLF4MmsvS1sDxRMrUz7REjHfwbC9UAMXSRBqgEB": [0, "stock"],
   "XsAtbqkAP1HJxy7hFDeq7ok6yM43DQ9mQ1Rh861X8rw": [0, "stock"],
@@ -50,6 +51,9 @@ export const SOLANA_ISSUED_TOKENS: Readonly<Record<string, readonly [number, Iss
   "XsGtpmjhmC8kyjVSWL4VicGu36ceq9u55PTgF8bhGv6": [0, "stock"],
   "XsHtf5RpxsQ7jeJ9ivNewouZKJHbPxhPoEy6yYvULr7": [0, "stock"],
   "XsJb1p4Ks6VFggq68JyMz7S3kdRfkqh4wA6EMyxi4DD": [0, "stock"],
+  "XsKbKZ6e1BtERDn2cF11WkpVwvzSWCrf83AMafgnMQT": [0, "fund"],
+  "XsLT5v4DAd1kwViPQh3SZiT5kzJfNLxzJxJN1dySZTe": [0, "fund"],
+  "XsLUiVEwYeoneKpgR1C2Q4DBUZhX4xDktSCfQqq8zmn": [0, "stock"],
   "XsMAqkcKsUewDrzVkait4e5u4y8REgtyS7jWgCpLV2C": [0, "stock"],
   "XsNNMt7WTNA2sV3jrb1NNfNgapxRF5i4i6GcnTRRHts": [0, "stock"],
   "XsP7xzNPvEHS1m6qfanPUGjNmdnmsLKEoNAnHjdxxyZ": [0, "stock"],
@@ -64,6 +68,7 @@ export const SOLANA_ISSUED_TOKENS: Readonly<Record<string, readonly [number, Iss
   "XsViHjyRbiSBskjizb1gszGTmZqtAH8TuqwJ7sB5AcP": [0, "stock"],
   "XsWAnFM77x6YvpdaZoos79R12o4Yj4r7EVkaTWddzhU": [0, "fund"],
   "XsXcJ6GZ9kVnjqGsjBnktRcuwMBmvKWh8S93RefZ1rF": [0, "stock"],
+  "XsYHvpLWfTfqdLkPbCc4eUT21eH521BRTXBypgzpEDH": [0, "stock"],
   "XsYMHtwJcWon5GkPHzdDbCCztKtKzEurJnbydxgjsqS": [0, "stock"],
   "XsYdjDjNUygZ7yGKfQaB6TxLh2gC6RRjzLtLAGJrhzV": [0, "stock"],
   "XsYzw7XHj8K2WHeoeNQVyevMmzjzXfcJ8tQ4FmdN1DL": [0, "stock"],
@@ -78,6 +83,7 @@ export const SOLANA_ISSUED_TOKENS: Readonly<Record<string, readonly [number, Iss
   "Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh": [0, "stock"],
   "XscE4GUcsYhcyZu5ATiGUMmhxYa1D5fwbpJw4K6K4dp": [0, "stock"],
   "XsczbcQ3zfcgAEt9qHQES8pxKAVG5rujPSHQEXi4kaN": [0, "stock"],
+  "Xsd7TduTbjuYCFL7Uoujb8SbkZLmUsuYNLn7KdvX21x": [0, "fund"],
   "Xseo8tgCZfkHxWS9xbFYeKFyMSbWEvZGFV1Gh53GtCV": [0, "stock"],
   "Xsf9mBktVB9BSU5kf4nHxPq5hCBJ2j2ui3ecFGxPRGc": [0, "stock"],
   "XsfAzPzYrYjd4Dpa9BU3cusBsvWfVB9gBcyGC87S57n": [0, "stock"],
@@ -88,6 +94,7 @@ export const SOLANA_ISSUED_TOKENS: Readonly<Record<string, readonly [number, Iss
   "XsguBZPkM9BDmxspmWe29EmrYZBv21ENcC27Pqh7grB": [0, "stock"],
   "XshPgPdXFRWB8tP1j82rebb2Q9rPgGX37RuqzohmArM": [0, "stock"],
   "XshWQWYVp5ff8CrAEsGmLVKD47nBWi3Ygn5v8wXK27G": [0, "stock"],
+  "Xshh1dRsnxatP45yBfrzU9MrvrFCvxHQGTrWjgdA81E": [0, "stock"],
   "XshuHQ6o6SVpUNawvnnTMxsZ4tacZsNgVCLorv7TkFq": [0, "stock"],
   "XsjFwUPiLofddX5cWFHW35GCbXcSu1BCUGfxoQAQjeL": [0, "stock"],
   "XsjQP3iMAaQ3kQScQKthQpx9ALRbjKAjQtHg6TFomoc": [0, "fund"],
@@ -116,6 +123,7 @@ export const SOLANA_ISSUED_TOKENS: Readonly<Record<string, readonly [number, Iss
   "XsvHMmbDcd14DHHW16PkxPGW7ks77ehxUv1E9Zmxgj4": [0, "stock"],
   "XsvKCaNsxg2GN8jjUmq71qukMJr7Q1c5R2Mk9P8kcS8": [0, "stock"],
   "XsvNBAYkrDRNhA7wPHQfX3ZUXZyZLdnCQDfHZ56bzpg": [0, "stock"],
+  "XswXzAsMV9kebQjCVtr1btvrQgQ7C4C9kKgH4QYAVzw": [0, "stock"],
   "XswbinNKyPmzTa5CskMbCPvMW6G5CMnZXZEeQSSQoie": [0, "stock"],
   "Xswbpc8UqU6e1j9QZEWCjBMjyvz4twqD7PCy6j2e7jj": [0, "stock"],
   "XswsQk4duEQmCbGzfqUUWYmi7pV7xpJ9eEmLHXCaEQP": [0, "stock"],
@@ -589,6 +597,7 @@ export const SOLANA_ISSUED_TOKENS: Readonly<Record<string, readonly [number, Iss
   "jzCvs2Pk8tDcfsFRqnEMjurgaQW4iQfEkandUR8ondo": [3, "stock"],
   "k18WJUULWheRkSpSquYGdNNmtuE2Vbw1hpuUi92ondo": [3, "fund"],
   "k6BPp2Xmf2TYgrZiUyWfUoZBKeqaDbvPoAVgSx2ondo": [3, "fund"],
+  "k7Ge7hCyqrvJi2qeMKxF1Tz8M5iVWZmpyB3z68Tondo": [3, "fund"],
   "kBUAHgGHFthfnwarWxqYxHqVDnqqieJkXb6kvroondo": [3, "stock"],
   "kPBGL8vAwKN3UGmr9cjkM2dU79SC3nzTC9yu7F8ondo": [3, "stock"],
   "kSbeWEe64qpoVb1ZSVxgRnekZ1PwGNJkLyL5gJWondo": [3, "stock"],
