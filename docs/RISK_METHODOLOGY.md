@@ -400,8 +400,8 @@ the last hour is read again by its address (at most 10, the most recently listed
 has none.
 
 **Where the pools come from.** `SELL_POOLS` picks the source; without it, CoinGecko is used when
-there is a `COINGECKO_API_KEY`, and the exchanges when there is none. Every answer's `attribution`
-names the source it used.
+there is a `COINGECKO_API_KEY`, and the exchanges when there is none. The live API has read the
+exchanges since 31 December 2026. Every answer's `attribution` names the source it used.
 
 - *The exchanges and Solana* (`exchange-pools.ts`). The 12 most traded pools each of Meteora DLMM,
   Meteora DAMM v2, Raydium and Orca (6 for a token it is sold through), from their own free lists. PumpSwap publishes none and has too
@@ -430,7 +430,8 @@ Orca and PumpSwap do not say in a way that can be relied on: on 26 December 2026
 over 24 hours ago is a marker, and a pool with a record older than it was in use a day ago
 (`getSignaturesForAddress`). Pools of a day and a few minutes can still count as new. Pools found on
 Solana are asked for their latest transactions too, for the no-trades rule, and for a quiet pool that
-one call answers both questions. The biggest pools paired with SOL, USDC or USDT are asked about first,
+one call answers both questions. Any transaction counts there, and collecting a pool's fees is one, so
+a pool can still count more than a day after its last trade. The biggest pools paired with SOL, USDC or USDT are asked about first,
 up to 6 calls for the token and 2 for one it is sold through; 2 of the 6 are kept for a pool paired with
 another token. A pool left over is `too-small` and not counted, so a token whose money sits behind many
 bigger pools that turn out new or idle can be judged worse than it is.
@@ -558,8 +559,8 @@ in a day, and which a real route sold for less than a cent on 3 December (block)
   above, and treats
   concentrated-liquidity pools (Orca, Raydium CLMM, Meteora DLMM) as constant-product ones, which
   puts the loss too high for large sales of deep tokens. The pools' own trading fees are not taken
-  off, which puts it a little too low for the rest. On 13 December 2026 it was compared with live
-  swap routes on the 44 tokens in CoinGecko's trending Solana pools: of the 36 with money counted,
+  off, which puts it a little too low for the rest. On 13 December 2026, reading the pools from
+  CoinGecko, it was compared with live swap routes on the 44 tokens in CoinGecko's trending Solana pools: of the 36 with money counted,
   every $1,000 sale came within 5% of the route, and 32 within 2%. The other 8 had only pools under
   a day old. It follows one other token and no more, so a token sold through two counts nothing. A
   pool's trades in the last 24 hours show that someone could trade in it, not

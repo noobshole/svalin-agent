@@ -12,6 +12,10 @@ keep_vars = true
 NODE_ENV = "production"
 # Switch to "mainnet" (docs/DEPLOYMENT.md step 5) with a reviewed commit.
 X402_ENV = "testnet"
+# The Solana sell check reads its pools from the exchanges and Solana, with no CoinGecko key. Set here
+# because keep_vars would otherwise carry over whatever the last uploaded version had.
+SELL_POOLS = "exchanges"
+SELL_REQUESTS_PER_DAY = "30"
 
 [observability]
 enabled = true
