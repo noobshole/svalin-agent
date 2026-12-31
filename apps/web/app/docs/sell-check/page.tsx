@@ -32,7 +32,7 @@ export default function SellCheckDocsPage() {
           token spells a well-known token’s symbol with look-alike letters.
         </li>
         <li>
-          Caution means the sale would lose more than 5%, the issuer keeps a power that can stop or tax a sale, nobody sold the token in the last day, most
+          Caution means the sale would lose more than 5%, the issuer keeps a power that can stop or tax a sale, most
           of the sale depends on another token, a pool has been emptied while its listing still shows money, or listings show far more liquidity than the money
           that is really there.
         </li>
@@ -93,23 +93,27 @@ export default function SellCheckDocsPage() {
         <Link href="/docs/mcp">MCP server</Link>. It is free, 30 checks a day per visitor, apart from the other free calls.
       </p>
       <p>
-        The pools come from the lists of Meteora, Raydium and Orca and from Solana itself, or from the{" "}
+        The pools come from the lists of Meteora, Raydium and Orca and from Solana itself, and every answer names its source. The known issuers come from the{" "}
         <a href="https://www.coingecko.com/en/api" rel="noreferrer" target="_blank">
           CoinGecko API
         </a>
-        , and every answer names its source. If an exchange is down and the rest cannot carry the sale, the check says so and gives no verdict. Pools are read at most two minutes before the answer, and every answer carries the time they were read and the Solana slot its mint was read at.
+        . If an exchange is down and the rest cannot carry the sale, the check says so and gives no verdict. Pools are read at most two minutes before the answer, and every answer carries the time they were read and the Solana slot its mint was read at.
       </p>
 
       <h2 id="limits">What it cannot see</h2>
       <ul>
         <li>
           It reads at most 30 of a token’s pools, treats concentrated pools as simple ones, and leaves out the pools’ own trading fees. Compared with
-          live swap routes on 13 December 2026, a $1,000 sale came within 5% of the route for all 36 trending tokens it counted money for, and within 2% for 32 of
+          live swap routes on 13 December 2026, when CoinGecko listed the pools, a $1,000 sale came within 5% of the route for all 36 trending tokens it counted money for, and within 2% for 32 of
           them. Larger sales can be further off.
         </li>
         <li>A token that can only be sold through two others counts as having no money.</li>
         <li>A few exchanges do not show where their pools keep the money, so those pools count by their listing alone.</li>
         <li>A pool’s trades in the last day show that someone could trade in it, not that every seller can.</li>
+        <li>
+          For pools read from Solana itself, such as PumpSwap’s, any activity in the last day counts as trading. Collecting a pool’s fees is activity too, so a
+          pool can still count more than a day after its last trade.
+        </li>
         <li>It does not know who holds the rest of the supply, or whether a large holder would sell first.</li>
         <li>It is facts about selling, not advice to buy or sell.</li>
       </ul>

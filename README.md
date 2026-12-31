@@ -271,14 +271,17 @@ function, documented in [the methodology](docs/RISK_METHODOLOGY.md#solana-sell-c
 
 ### Where the pools come from
 
-Without a CoinGecko key, or with `SELL_POOLS=exchanges`, the check asks Meteora, Raydium and Orca for
-their own pool lists and reads PumpSwap's pools on Solana, because PumpSwap publishes no list
+The live API asks Meteora, Raydium and Orca for their own pool lists and reads PumpSwap's pools on
+Solana, because PumpSwap publishes no list
 ([`exchange-pools.ts`](apps/api/src/sell/exchange-pools.ts)). Solana says whether a pool was in use a
 day ago where the exchange does not, and Pyth's accounts there price SOL, USDC and USDT. If an exchange
-is down and the rest cannot carry the sale, the answer is an error, never a verdict. With a key the
-pools come from CoinGecko, as below. Every answer names its source.
+is down and the rest cannot carry the sale, the answer is an error, never a verdict. Until 31 December
+2026 the live pools came from CoinGecko. The API still reads them there when it has a CoinGecko key,
+unless `SELL_POOLS=exchanges` is set. Every answer names its source.
 
 ### How CoinGecko API is used
+
+The first four points apply when the pools come from CoinGecko. The last one applies always.
 
 - `/onchain/networks/solana/tokens/{mint}/pools` lists the token's pools with each pool's age, its
   24-hour buys and sells, its listed liquidity and the token's price in it.
@@ -344,8 +347,8 @@ before it.
 - **Website:** Next.js, React, Tailwind CSS, lucide-react, clsx, tailwind-merge and uqr.
 - **Guard:** near-sdk 5.30.0, serde, sha2, wasi-http-client, p256 (tests only), and a pinned copy
   of NEAR Connect (MIT) on the vault page. The demo agent uses only Node's own modules.
-- **Services:** Helius, CoinGecko's on-chain API, the pool lists of Meteora, Raydium and Orca and Pyth's
-  prices on Solana (for the Solana sell check), FastNEAR,
+- **Services:** Helius, the pool lists of Meteora, Raydium and Orca, Pyth's prices on Solana and
+  CoinGecko's API (for the Solana sell check), FastNEAR,
   Rhea Finance (formerly Ref Finance), Intear (the Index's prices while Rhea's API refuses its
   robot), NearBlocks (the Index's holder counts), the FastNEAR and x402.org facilitators, OutLayer,
   NEAR Chain Signatures, NEAR AI Cloud, Cloudflare Workers and GitHub Actions.
