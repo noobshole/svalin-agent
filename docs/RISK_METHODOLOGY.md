@@ -263,6 +263,22 @@ against grade now (or gone from the Index), with counts of upgrades, downgrades 
 all their backing. Only editions of the same methodology are compared, and the matrix is
 recomputable from any two sealed editions (`apps/api/src/ratings/track-record.ts`).
 
+**The monthly scorecard.** `index:scorecard <svalin-index folder> <YYYY-MM>` counts, from the sealed v2 editions, what became
+of a month's grades (`apps/api/src/ratings/scorecard.ts`). It starts from the last edition sealed before the month, or from the
+month's first. Money is counted in the trusted tokens the pools hold, at the first edition's prices, so a token whose price fell
+has lost nothing here: only money that left the pools counts.
+
+- **A miss** is a token graded C or better at the start whose pools held less than half of that money at the end.
+- **For every grade** it says how many tokens had $100 or more at the start and how many of those lost over half of it, so graded
+  tokens stand beside the ones graded F.
+- **Sudden falls** are tokens graded D or better that lost over half of their money between two sealed editions, even when it
+  came back, with the time between the last run that saw the money and the first that did not.
+- **The second opinion** names every token whose NEAR Intents quote was two grades or more from its grade on any day, or that had no
+  route there while graded C or better. Those quotes are published beside an edition and are not part of its fingerprint.
+
+A grade says what a sale would get from the money there now. It does not say the money will stay, and the scorecard is there to show
+how often it did not.
+
 ### The v2 trial: `near-token-backing-v2`
 
 v2 runs beside v1 as a trial from 1 December 2026. v1 stays the published grade, and the only one

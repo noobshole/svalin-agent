@@ -16,6 +16,7 @@
     "index:verify": "tsx scripts/verify-index.ts",
     "index:compare": "tsx scripts/compare-methods.ts",
     "index:register": "tsx scripts/register-root.ts",
+    "index:scorecard": "tsx scripts/scorecard.ts",
     "deploy:worker": "npx --yes wrangler@4.146.0 deploy"
   },
   "dependencies": {
