@@ -45,6 +45,21 @@ describe("Solana Pay payments", () => {
     expect(calls).toEqual(["getSignaturesForAddress", "getTransaction"]);
   });
 
+  it("finds a payment made in Solana's newest transaction format", async () => {
+    // Solana refuses to return a version 1 transaction to a caller who did not say it can read one.
+    const fetchImpl = (async (_url: string, init: RequestInit) => {
+      const { method, params } = JSON.parse(String(init.body)) as { method: string; params: [string, { maxSupportedTransactionVersion?: number }] };
+      if (method === "getSignaturesForAddress") return Response.json({ result: [{ signature: "v1", err: null }] });
+      if ((params[1].maxSupportedTransactionVersion ?? 0) < 1) {
+        return Response.json({ error: { code: -32015, message: "Transaction version (1) is not supported by the requesting client." } });
+      }
+      return Response.json({ result: { ...walletPayment, version: 1 } });
+    }) as typeof fetch;
+
+    const found = await solanaPaymentsByReference({ rpcUrl: "https://rpc", network: DEVNET, reference: "ref", payTo: SVALIN_SOLANA, mint: DEVNET_USDC, fetchImpl });
+    expect(found.map((payment) => [payment.tx, payment.atomic])).toEqual([["v1", "4000"]]);
+  });
+
   it("fetches only the transactions not read before, and returns those that paid nothing too", async () => {
     const fetched: string[] = [];
     const fetchImpl = (async (_url: string, init: RequestInit) => {
