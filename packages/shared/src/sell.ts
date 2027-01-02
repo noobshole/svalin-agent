@@ -4,7 +4,7 @@ import { z } from "zod";
  * The Solana sell check answers "if I sell this token now, what would I really get, and can the
  * issuer stop me?". It is live, not an edition, so it is versioned on its own.
  */
-export const SOLANA_SELL_VERSION = "2026-12.6";
+export const SOLANA_SELL_VERSION = "2026-12.7";
 
 /** Money a Solana token can be sold for, by mint address, never by name: wrapped SOL, USDC and USDT. */
 export const SOLANA_SELL_MONEY = {

@@ -111,8 +111,8 @@ export default function SellCheckDocsPage() {
         <li>A few exchanges do not show where their pools keep the money, so those pools count by their listing alone.</li>
         <li>A pool’s trades in the last day show that someone could trade in it, not that every seller can.</li>
         <li>
-          For pools read from Solana itself, such as PumpSwap’s, any activity in the last day counts as trading. Collecting a pool’s fees is activity too, so a
-          pool can still count more than a day after its last trade.
+          For pools read from Solana itself, such as PumpSwap’s, adding or removing liquidity counts as use, so a pool can still count more than a day after its
+          last trade. Collecting a pump.fun pool’s fees does not.
         </li>
         <li>It does not know who holds the rest of the supply, or whether a large holder would sell first.</li>
         <li>It is facts about selling, not advice to buy or sell.</li>

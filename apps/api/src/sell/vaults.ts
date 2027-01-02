@@ -7,8 +7,8 @@ import { SOLANA_POOL_PROGRAMS, WSOL_MINT } from "@svalin-agent/chain-config";
 
 /** Whole tokens of each mint a pool holds on Solana. */
 export type PoolHoldings = Record<string, number>;
-/** What one token account holds, in whole tokens. */
-export type TokenAmount = { mint: string; amount: number };
+/** What one token account holds, in whole tokens and in raw units. */
+export type TokenAmount = { mint: string; amount: number; raw: number };
 
 export interface VaultReader {
   /** By pool address: null when the pool no longer exists. A pool whose program Svalin cannot read is missing. */
@@ -18,7 +18,7 @@ export interface VaultReader {
 /** The start of a pool account, in base64: enough for every vault address in SOLANA_POOL_PROGRAMS. */
 export type PoolAccount = { owner: string; lamports: number; data: [string, string] };
 /** A token account as the RPC parses it. */
-export type VaultAccount = { data?: { parsed?: { type?: string; info?: { owner?: string; mint?: string; tokenAmount?: { uiAmountString?: string } } } } };
+export type VaultAccount = { data?: { parsed?: { type?: string; info?: { owner?: string; mint?: string; tokenAmount?: { amount?: string; uiAmountString?: string } } } } };
 
 /** Bytes to read of each pool account. */
 export const POOL_HEAD_BYTES = 400;

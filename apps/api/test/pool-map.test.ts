@@ -9,10 +9,12 @@ const now = NOW / 1000;
 const EXCHANGES = ["meteora", "meteora-damm-v2", "raydium", "orca", "pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA", "dPro1D5wiqnGMH8vMDG23jh35btTHoWdyqXjqkqxe8n", "ZERor4xhbUycZ6gb9ntrhqscUcZmAbQDjEAtCf4hbZY", "REALQqNEomY6cQGZJUGwywTBD2UmDT32rZcNnfxQ5N2", "HpNfyc2Saw7RKkQd8nEL4khUcuPhQ7WwY1B2qjx8jxFq"];
 const PRICES = { SOL: 60, USDC: 1, USDT: 1 };
 
-type Entry = { pool: Pool; since?: number; movedSince?: number; money?: number };
+/** A pool on the map, and the tokens it held then: by default fewer than the 5,000,000 it holds now, so somebody has used it since. */
+type Entry = { pool: Pool; since?: number; movedSince?: number; tokens?: number };
+const UNUSED = 5_000_000;
 /** The map a robot would have made of these pools `ageS` seconds ago. Balances have moved since unless told. */
 function mapOf(token: string, entries: Entry[], { ageS = 3_600, readAgeS = ageS }: { ageS?: number; readAgeS?: number } = {}) {
-  const pools: MappedPool[] = entries.map(({ pool, since = now - 10 * DAY_S, movedSince = 0, money = pool.money * 0.99 }) => [pool.address, since, movedSince, Math.round(money * (pool.other === USDC ? 1e6 : 1e9))]);
+  const pools: MappedPool[] = entries.map(({ pool, since = now - 10 * DAY_S, movedSince = 0, tokens = 4_950_000 }) => [pool.address, since, movedSince, tokens * 1e6]);
   return (part: string): MapPart => ({ at: now - ageS, read: Object.fromEntries(EXCHANGES.map((name) => [name, now - readAgeS])), tokens: part === partName(token) ? { [token]: pools } : {} });
 }
 const searches = (calls: string[]) => calls.filter((call) => call === "getProgramAccounts").length;
@@ -80,7 +82,7 @@ describe("the sell check with a map of pools", () => {
 
   it("believes no money the map claims, only what Solana holds now", async () => {
     const emptied: Pool = { address: fake(1), exchange: "raydium", money: 0.001 };
-    const map = mapOf(TOKEN, [{ pool: emptied, money: 5_000_000 }]);
+    const map = mapOf(TOKEN, [{ pool: emptied }]);
     expect(await world({ [TOKEN]: [emptied] }, { map }).check()).toMatchObject({ verdict: "block", realMoneyUsd: 0.06 });
     // Another token's rich pool, a wallet, an address nobody uses and broken entries add nothing.
     const other: Pool = { address: fake(5), exchange: "raydium", money: 9_000 };
@@ -101,10 +103,13 @@ describe("the sell check with a map of pools", () => {
     expect(await fresh.check()).toMatchObject({ verdict: "block", realMoneyUsd: 0, pools: [{ leftOut: "newer-than-a-day" }] });
     // Nothing moved since the map was made, or for two days before it: Solana is asked, and says nobody traded.
     const idle: Pool = { ...strangers, lastTradeHours: 40 };
-    const quiet = world({ [TOKEN]: [idle] }, { map: mapOf(TOKEN, [{ pool: idle, money: idle.money, movedSince: now - 2 * DAY_S }]) });
+    const quiet = world({ [TOKEN]: [idle] }, { map: mapOf(TOKEN, [{ pool: idle, tokens: UNUSED, movedSince: now - 2 * DAY_S }]) });
     expect(await quiet.check()).toMatchObject({ verdict: "block", realMoneyUsd: 0, pools: [{ leftOut: "no-trades-in-24h" }] });
+    // Collecting its fees since then has taken some of its money, and none of its tokens.
+    const swept = world({ [TOKEN]: [{ ...idle, feesHours: 1 }] }, { map: mapOf(TOKEN, [{ pool: idle, tokens: UNUSED }]) });
+    expect(await swept.check()).toMatchObject({ verdict: "block", realMoneyUsd: 0, pools: [{ leftOut: "no-trades-in-24h" }] });
     // It moved between two builds of the map within the day: no question is needed.
-    const used = world({ [TOKEN]: [strangers] }, { map: mapOf(TOKEN, [{ pool: strangers, money: strangers.money, movedSince: now - 7_200 }]) });
+    const used = world({ [TOKEN]: [strangers] }, { map: mapOf(TOKEN, [{ pool: strangers, tokens: UNUSED, movedSince: now - 7_200 }]) });
     expect(await used.check()).toMatchObject({ verdict: "allow", realMoneyUsd: 60_000 });
     expect(used.calls).not.toContain("getSignaturesForAddress");
   });
@@ -160,7 +165,7 @@ describe("the sell check with a map of pools", () => {
       // The robot came by 1 to 23 hours ago and saw the pools there were, some for the first time.
       const ageS = Math.floor((1 + random() * 22) * 3_600);
       const there = pools.filter((pool) => pool.ageHours! * 3_600 > ageS);
-      const map = mapOf(TOKEN, there.map((pool) => ({ pool, since: random() < 0.5 ? now - ageS : now - pool.ageHours! * 3_600, money: pool.lastTradeHours! * 3_600 < ageS ? pool.money / 2 : pool.money })), { ageS });
+      const map = mapOf(TOKEN, there.map((pool) => ({ pool, since: random() < 0.5 ? now - ageS : now - pool.ageHours! * 3_600, tokens: pool.lastTradeHours! * 3_600 < ageS ? UNUSED / 2 : UNUSED })), { ageS });
       const sale = await world({ [TOKEN]: pools }, there.length > 0 ? { map } : {}).check();
       const truth = pools.filter((pool) => pool.ageHours! >= 24 && pool.lastTradeHours! <= 24).reduce((sum, pool) => sum + pool.money * 60, 0);
       // Never a dollar that is not there, and never a block of a token that has the money.
@@ -173,7 +178,7 @@ describe("the sell check with a map of pools", () => {
 });
 
 describe("the map file", () => {
-  const known = (n: number, moneyRaw: number, token = TOKEN): KnownPool => ({ address: fake(n), program: "x", token, money: SOL, tokenVault: fake(n + 1), moneyVault: fake(n + 2), since: 5, movedSince: 7, sameSince: 8, moneyRaw });
+  const known = (n: number, moneyRaw: number, token = TOKEN): KnownPool => ({ address: fake(n), program: "x", token, money: SOL, tokenVault: fake(n + 1), moneyVault: fake(n + 2), since: 5, movedSince: 7, sameSince: 8, moneyRaw, tokenRaw: moneyRaw / 2 });
 
   it("comes in 256 parts, each token in the one its address starts with, the most money first", () => {
     const pools = [known(1, 2e9), known(4, 90e9), known(7, 1e9), known(10, 40e9, OTHER_TOKEN), ...Array.from({ length: 40 }, (_, index) => known(100 + index * 3, 3e9))];
@@ -181,7 +186,7 @@ describe("the map file", () => {
     expect(parts.size).toBe(256);
     const own = parts.get(partName(TOKEN))!;
     expect(own).toMatchObject({ at: 1_000, read: { raydium: 900 } });
-    expect(own.tokens[TOKEN]![0]).toEqual([fake(4), 5, 7, 90e9]);
+    expect(own.tokens[TOKEN]![0]).toEqual([fake(4), 5, 7, 45e9]);
     expect(own.tokens[TOKEN]).toHaveLength(28);
     // $60 is not worth a place.
     expect(mapParts([known(7, 1e9)], PRICES, 1, {}).get(partName(TOKEN))!.tokens).toEqual({});

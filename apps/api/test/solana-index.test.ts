@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { editionAnomaly } from "../src/ratings/edition-guard.js";
 import { recordBacking, type BackingHistory } from "../src/ratings/near-tokens.js";
-import { backingOf, idlePools, moneyUsd, rateSolanaTokens, rememberPools, tokensToKeep } from "../src/ratings/solana-index.js";
+import { backingOf, moneyByUse, moneyUsd, rateSolanaTokens, rememberPools, tokensToKeep, type TokenMoney } from "../src/ratings/solana-index.js";
 import { BulkSolana, LISTS, PUMPSWAP, SMALL_EXCHANGES, exchangePools, inTurns, locate, moneyHeld, oneByte, pumpSwapPools, readBalances, readList, type MoneyPool } from "../src/ratings/solana-pools.js";
 import { readTokenFacts, tokenPrices } from "../src/ratings/solana-token-facts.js";
 import { addressBytes, programAddress } from "../src/sell/program-address.js";
@@ -249,9 +249,12 @@ describe("reading an exchange's list", () => {
 
 describe("the Solana Index", () => {
   const at = NOW / 1000;
-  const balance = (n: number, moneyRaw: number) => ({ ...pool(n), tokenRaw: 1, moneyRaw });
+  /** More money in a pool means fewer tokens, unless told otherwise. */
+  const balance = (n: number, moneyRaw: number, tokenRaw = 1e12 - moneyRaw) => ({ ...pool(n), tokenRaw, moneyRaw });
+  /** Money in pools that are all old enough and in use. */
+  const allCounted = (all: ReadonlyMap<string, number>): TokenMoney => ({ all, counted: all, idle: new Map() });
 
-  it("remembers when each pool was first seen and when its money last moved", () => {
+  it("remembers when each pool was first seen and when it was last used", () => {
     const first = rememberPools(null, [balance(10, 5e9), balance(20, 6e9)], at, new Map([[fake(20), at - 900_000]]));
     expect(first.map(({ since, movedSince }) => [since, movedSince])).toEqual([[at, 0], [at - 900_000, 0]]);
     const later = rememberPools({ at, pools: first }, [balance(10, 5e9), balance(20, 7e9), balance(30, 1e9)], at + 21_600, new Map([[fake(30), at + 9e9]]));
@@ -260,26 +263,37 @@ describe("the Solana Index", () => {
     expect(rememberPools({ at: at + 21_600, pools: later }, [balance(20, 7e9)], at + 43_200)[0]).toMatchObject({ since: at - 900_000, movedSince: at });
   });
 
-  it("calls a pool idle once every build of a whole day has read the same money in it", () => {
+  it("counts a pool that is a day old and in use, and calls it idle once it held the same number of tokens in every build of a whole day", () => {
+    // Each pool's token is its own, so what a token has says what its pool counts as.
+    const own = (pools: ReturnType<typeof rememberPools>) => pools.map((pool) => ({ ...pool, token: pool.address }));
+    const using = (hours: number) => {
+      const { counted, idle } = moneyByUse(own(pools), PRICES, at + hours * 3_600);
+      return [[...counted.keys()], [...idle.keys()]];
+    };
     let pools = rememberPools(null, [balance(10, 5e9), balance(20, 5e9)], at, new Map([[fake(10), at - 900_000]]));
-    const idle: string[][] = [];
+    const seen: string[][][] = [using(0)];
     for (const hours of [12, 23, 24, 30, 36]) {
-      // The second one's money moves in the build at 23 hours. A third is new at 24, however old its exchange says it is.
-      const now = [balance(10, 5e9), balance(20, hours < 23 ? 5e9 : 4e9), ...(hours < 24 ? [] : [balance(30, 1e9)])];
+      // The second is traded in before the build at 23 hours. A third is found at 24. Each build finds that the first one's fees were
+      // collected again: some of its money is gone, and none of its tokens.
+      const now = [balance(10, 5e9 - hours, 1e12 - 5e9), balance(20, hours < 23 ? 5e9 : 4e9), ...(hours < 24 ? [] : [balance(30, 1e9)])];
       pools = rememberPools({ at: at + (hours - 6) * 3_600, pools }, now, at + hours * 3_600, new Map([[fake(30), at - 900_000]]));
-      idle.push(idlePools(pools, at + hours * 3_600).map((pool) => pool.address));
+      seen.push(using(hours));
     }
-    expect(idle).toEqual([[], [], [fake(10)], [fake(10)], [fake(10)]]);
-    pools = rememberPools({ at: at + 36 * 3_600, pools }, [balance(10, 5e9), balance(20, 4e9), balance(30, 1e9)], at + 48 * 3_600);
-    expect(idlePools(pools, at + 48 * 3_600).map((pool) => pool.address)).toEqual([fake(10), fake(20), fake(30)]);
+    // The first and third are old by their exchange's word, the second only once it has been seen for a day.
+    expect(seen).toEqual([[[fake(10)], []], [[fake(10)], []], [[fake(10)], []], [[fake(20), fake(30)], [fake(10)]], [[fake(20), fake(30)], [fake(10)]], [[fake(20), fake(30)], [fake(10)]]]);
+    pools = rememberPools({ at: at + 36 * 3_600, pools }, [balance(10, 5e9 - 48, 1e12 - 5e9), balance(20, 4e9), balance(30, 1e9)], at + 48 * 3_600);
+    expect(using(48)).toEqual([[], [fake(10), fake(20), fake(30)]]);
   });
 
-  it("says when a grade rests on money nobody used for a day, and leaves the grade as it is", () => {
-    const backing = new Map([["dead", 500_000], ["half", 150_000], ["busy", 500_000], ["new", 500_000]]);
-    const history: BackingHistory = Object.fromEntries([...backing].map(([mint, usd]) => [mint, { since: mint === "new" ? NOW : 0, points: [[NOW, usd]] }]));
-    const { rows, notes } = rateSolanaTokens(backing, new Map([["dead", 500_000], ["half", 60_000], ["busy", 60_000], ["new", 500_000]]), history, new Map(), PRICES, new Date(NOW));
-    expect(Object.fromEntries(rows.map((row) => [row[0], row[4]]))).toEqual({ dead: "B", half: "B", busy: "B", new: "F" });
-    expect(notes).toEqual({ dead: { idleUsd: 500_000 }, half: { idleUsd: 60_000 }, new: { notYetHeldUsd: 500_000 } });
+  it("grades no money nobody used for a day, and says how much there is when it would lift the grade", () => {
+    const all = new Map([["dead", 500_000], ["half", 150_000], ["busy", 500_000], ["new", 500_000], ["moved", 40_000], ["grown", 900_000]]);
+    const idle = new Map([["dead", 500_000], ["half", 60_000], ["busy", 60_000], ["grown", 500_000]]);
+    // "moved" has had its money all along, but put it in another pool this morning. "grown" got $395,000 today.
+    const counted = new Map([["half", 90_000], ["busy", 440_000], ["new", 500_000], ["moved", 500], ["grown", 5_000]]);
+    const history: BackingHistory = Object.fromEntries([...all].map(([mint, usd]) => [mint, { since: mint === "new" ? NOW : 0, points: [[NOW, mint === "grown" ? 505_000 : usd]] }]));
+    const { rows, notes } = rateSolanaTokens({ all, counted, idle }, history, new Map(), PRICES, new Date(NOW));
+    expect(Object.fromEntries(rows.map((row) => [row[0], row.slice(3)]))).toEqual({ dead: [0, "F"], half: [90_000, "C"], busy: [440_000, "B"], new: [0, "F"], moved: [500, "F"], grown: [5_000, "D"] });
+    expect(notes).toEqual({ dead: { idleUsd: 500_000 }, half: { idleUsd: 60_000 }, new: { notYetHeldUsd: 500_000 }, moved: { notYetHeldUsd: 40_000 }, grown: { notYetHeldUsd: 400_000, idleUsd: 500_000 } });
   });
 
   it("adds up real money by token, and keeps a token near the line from going in and out", () => {
@@ -297,7 +311,7 @@ describe("the Solana Index", () => {
     const grades = steps.map(([hours, money]) => {
       const now = NOW + hours * HOUR;
       history = recordBacking(history, new Map(Object.entries(money)), now, true);
-      return rateSolanaTokens(new Map(Object.entries(money)), new Map(), history, facts, PRICES, new Date(now));
+      return rateSolanaTokens(allCounted(new Map(Object.entries(money))), history, facts, PRICES, new Date(now));
     });
     // The very first build has seen nothing for a day, so it grades nothing.
     expect(grades[0]!.rows).toEqual([["old", "OLD", 1.23457, 0, "F"]]);
@@ -311,7 +325,7 @@ describe("the Solana Index", () => {
 
   it("does not take money that came between two builds a day apart for money that was there all along", () => {
     const build = (history: BackingHistory, usd: number, hours: number) => recordBacking(history, new Map([["t", usd]]), NOW + hours * HOUR, true);
-    const graded = (history: BackingHistory, usd: number, hours: number) => rateSolanaTokens(new Map([["t", usd]]), new Map(), history, new Map(), PRICES, new Date(NOW + hours * HOUR)).rows[0]!.slice(3);
+    const graded = (history: BackingHistory, usd: number, hours: number) => rateSolanaTokens(allCounted(new Map([["t", usd]])), history, new Map(), PRICES, new Date(NOW + hours * HOUR)).rows[0]!.slice(3);
     let history = build(build({}, 5_000, 0), 5_000, 6);
     // The robot was down for 30 hours, and somebody put $3,000,000 in just before it came back.
     history = build(history, 3_000_000, 36);

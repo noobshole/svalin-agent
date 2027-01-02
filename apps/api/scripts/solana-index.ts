@@ -26,7 +26,7 @@ import { SOLANA_SELL_MONEY } from "@svalin-agent/shared";
 import { editionAnomaly } from "../src/ratings/edition-guard.js";
 import { recordBacking, type BackingHistory } from "../src/ratings/near-tokens.js";
 import { readUrl } from "../src/ratings/read-url.js";
-import { MAP_POOL_USD, backingOf, idlePools, mapParts, moneyUsd, rateSolanaTokens, rememberPools, tokensToKeep, type KnownPool, type SolanaTokenIndex } from "../src/ratings/solana-index.js";
+import { MAP_POOL_USD, backingOf, mapParts, moneyByUse, moneyUsd, rateSolanaTokens, rememberPools, tokensToKeep, type KnownPool, type SolanaTokenIndex } from "../src/ratings/solana-index.js";
 import { BulkSolana, LISTS, PUMPSWAP, SMALL_EXCHANGES, exchangePools, locate, pumpSwapPools, readBalances, readList, type FoundPool, type ListedFacts, type MoneyPool } from "../src/ratings/solana-pools.js";
 import { readTokenFacts, tokenPrices } from "../src/ratings/solana-token-facts.js";
 import { ExchangePools } from "../src/sell/exchange-pools.js";
@@ -112,16 +112,16 @@ const created = new Map(listed.filter((pool) => pool.createdAt !== null).map((po
 const remembered = rememberPools(state, balances, at, created);
 const keep = tokensToKeep(backingOf(remembered, prices), knownTokens);
 const kept = remembered.filter((pool) => keep.has(pool.token));
-const backing = backingOf(kept, prices);
-const nextHistory = recordBacking(history ?? {}, backing, started, true);
+const money = moneyByUse(kept, prices, at);
+const nextHistory = recordBacking(history ?? {}, money.all, started, true);
 say(`${balances.length} pools read, ${keep.size} tokens on the map`);
 
 // Names and prices, for the tokens the Index shows.
 const listedNames = new Map(listed.filter((pool) => pool.symbol).map((pool) => [pool.token, pool.symbol!]));
-const shown = [...backing].filter(([, money]) => money >= 3_000).map(([token]) => token);
+const shown = [...money.all].filter(([, usd]) => usd >= 3_000).map(([token]) => token);
 const tokens = await readTokenFacts(solana, shown, listedNames);
 const facts = tokenPrices(shown, balances, tokens, new Map(listed.map((pool) => [pool.address, pool.priceUsd])), usd);
-const index = rateSolanaTokens(backing, backingOf(idlePools(kept, at), prices), nextHistory, facts, prices, new Date(started));
+const index = rateSolanaTokens(money, nextHistory, facts, prices, new Date(started));
 
 const previous = existsSync(INDEX_FILE) ? (JSON.parse(readFileSync(INDEX_FILE, "utf8")) as SolanaTokenIndex) : null;
 const wrong = previous ? editionAnomaly(previous, index, () => false) : null;

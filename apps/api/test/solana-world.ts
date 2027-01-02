@@ -93,6 +93,8 @@ export type Pool = {
   ageHours?: number;
   volume?: number;
   lastTradeHours?: number;
+  /** When pump.fun last collected its fees: a record at the pool, and none at the account of its tokens. */
+  feesHours?: number;
   /** More transactions in the last day than one call reads. */
   busy?: boolean;
 };
@@ -159,7 +161,7 @@ export function world(byToken: Record<string, Pool[]>, options: { down?: string[
         return {
           value: (params[0] as string[]).map((address) => {
             const held = vault.get(address);
-            if (held) return { data: { parsed: { type: "account", info: { mint: held.mint, owner: held.owner, tokenAmount: { uiAmountString: String(held.amount) } } } } };
+            if (held) return { data: { parsed: { type: "account", info: { mint: held.mint, owner: held.owner, tokenAmount: { amount: String(held.amount * 1e6), uiAmountString: String(held.amount) } } } } };
             const feed = PYTH[address as keyof typeof PYTH];
             if (address === options.curve?.address) return { owner: PUMP_FUN, lamports: options.curve.sol * 1e9, data: base64(curveAccount(options.curve.sol)) };
             if (address === options.record?.address) return { owner: METAPLEX, lamports: 1, data: base64(options.record.bytes) };
@@ -175,8 +177,10 @@ export function world(byToken: Record<string, Pool[]>, options: { down?: string[
         // The first guess is off; the rate it reveals corrects the second.
         return { blockTime: Math.floor((state.now - ((10_000_000 - (params[0] as number)) * 215)) / 1000), signatures: [ANCHOR] };
       case "getSignaturesForAddress": {
-        const pool: Partial<Pool> = first === options.curve?.address ? {} : find(first)!;
-        const newest = (state.now - (pool.lastTradeHours ?? 0.1) * HOUR) / 1000;
+        const holds = pools.find((_, index) => fake(100_000 + index * 2) === first);
+        const pool: Partial<Pool> = first === options.curve?.address ? {} : (holds ?? find(first)!);
+        const lastTrade = pool.lastTradeHours ?? 0.1;
+        const newest = (state.now - (holds ? lastTrade : Math.min(lastTrade, pool.feesHours ?? lastTrade)) * HOUR) / 1000;
         const oldest = (state.now - Math.max(pool.ageHours ?? 1_000, pool.lastTradeHours ?? 0) * HOUR) / 1000;
         if (!second.before && pool.busy) return Array.from({ length: 100 }, (_, index) => ({ err: null, blockTime: newest - index }));
         if (!second.before) return [{ err: { InstructionError: [] }, blockTime: newest + 60 }, { err: null, blockTime: newest }, { err: null, blockTime: oldest }];
@@ -273,7 +277,7 @@ export function mapOfWorld(byToken: Record<string, Pool[]>, since: number): (par
   const pools = Object.entries(byToken).flatMap(([token, list]) =>
     list
       .filter((pool) => !pool.other || pool.other === USDC)
-      .map((pool) => ({ address: pool.address, program: PROGRAM[pool.exchange], token, money: pool.other ?? SOL, tokenVault: "", moneyVault: "", since, movedSince: 0, sameSince: since, moneyRaw: Math.round(pool.money * (pool.other ? 1e6 : 1e9)) - 1 })),
+      .map((pool) => ({ address: pool.address, program: PROGRAM[pool.exchange], token, money: pool.other ?? SOL, tokenVault: "", moneyVault: "", since, movedSince: 0, sameSince: since, moneyRaw: Math.round(pool.money * (pool.other ? 1e6 : 1e9)), tokenRaw: 5e12 - 1 })),
   );
   const at = NOW / 1000 - 3_600;
   const read = Object.fromEntries(["meteora", "meteora-damm-v2", "raydium", "orca", ...Object.keys(SOLANA_POOL_PROGRAMS)].map((name) => [name, at]));

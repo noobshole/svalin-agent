@@ -11,6 +11,9 @@
  * time, and its daily volume can be lower than a pool a few hours old has already traded. So where the
  * exchange gives no start date of its own, Solana is asked whether the pool was in use a day ago.
  *
+ * Whether anyone traded in a pool found on Solana is asked of the account that keeps the token for it. The pool's
+ * own record also names whoever collects its fees, which pump.fun's programs do daily and which is no trade.
+ *
  * A free Cloudflare Worker may make 50 outside calls per request. The limits below keep the most
  * demanding token under that (tested).
  */
@@ -106,7 +109,6 @@ const PYTH_MAX_AGE_S = 10 * 60;
 const PYTH_MAX_SPREAD = 0.02;
 
 const MONEY = SOLANA_SELL_MONEY as Record<string, SellMoney>;
-const MONEY_UNITS: Record<SellMoney, number> = { SOL: 9, USDC: 6, USDT: 6 };
 
 /** Past this no amount, price or volume is real, and a sum of a few could stop being a number. */
 const ABSURD = 1e30;
@@ -342,21 +344,16 @@ export class ExchangePools implements PoolReader {
     const onMap = new Map((mapped?.pools ?? []).slice(0, FOUND_KEPT - PUMP_FUN_MONEY.length).map((pool) => [pool.address, pool]));
     const accounts = await this.chain.accountHeads([...new Set([...wanted, ...onMap.keys()])]);
     const record = accounts.find(({ account }) => account.owner === METAPLEX);
-    const pools = (await this.readFound(accounts, mint, onMap)).map((pool) => {
-      const entry = onMap.get(pool.address);
-      return entry ? this.withMap(pool, entry, mapped!.at, mint) : pool;
-    });
+    const pools = await this.readFound(accounts, mint, onMap, mapped?.at);
     return { pools, name: metaplexName(record && Buffer.from(record.account.data[0], "base64")) };
   }
 
-  /** What the map adds to a pool just read: whether it is a day old, and whether its money moved within a day. */
-  private withMap(pool: PoolSnapshot, entry: Mapped["pools"][number], mapAt: number, mint: string): PoolSnapshot {
+  /** What the map adds to a pool that now holds `tokenRaw` of the token: whether it is a day old, and whether its tokens moved within a day. */
+  private fromMap(entry: Mapped["pools"][number], mapAt: number, tokenRaw: number): Pick<PoolSnapshot, "dayOld" | "tradedToday"> {
     const dayAgo = (this.now() - DAY_MS) / 1000;
-    const [money, balance] = pool.baseMint === mint ? [pool.quoteMint, pool.quoteBalance] : [pool.baseMint, pool.baseBalance];
-    const decimals = MONEY_UNITS[MONEY[money]!];
     // The balance changed since the map was made, or between two builds of it: somebody used the pool.
-    const moved = entry.movedSince >= dayAgo || (mapAt >= dayAgo && decimals !== undefined && balance !== entry.moneyRaw / 10 ** decimals);
-    return { ...pool, ...(entry.since > 0 && entry.since <= dayAgo ? { dayOld: true } : {}), ...(moved ? { tradedToday: true } : {}) };
+    const moved = entry.movedSince >= dayAgo || (mapAt >= dayAgo && tokenRaw !== entry.tokenRaw);
+    return { ...(entry.since > 0 && entry.since <= dayAgo ? { dayOld: true } : {}), ...(moved ? { tradedToday: true } : {}) };
   }
 
   /**
@@ -377,7 +374,7 @@ export class ExchangePools implements PoolReader {
   }
 
   /** The pools among these accounts that hold the token, with what their vaults hold. A pool of an exchange that has a list is taken only from the map. */
-  private async readFound(accounts: FoundAccount[], mint: string, onMap: ReadonlyMap<string, unknown> = new Map()): Promise<PoolSnapshot[]> {
+  private async readFound(accounts: FoundAccount[], mint: string, onMap: ReadonlyMap<string, Mapped["pools"][number]> = new Map(), mapAt = 0): Promise<PoolSnapshot[]> {
     const pools = accounts.filter(({ address, account }) => account.owner in DEX || (onMap.has(address) && account.owner in LISTED_DEX));
     // Anyone can open pools for a token: BONK had 121 on PumpSwap on 26 December 2026, five of them against money.
     // Past what one call reads, those paired with money come first, the largest first, so empty ones cannot crowd out a real one.
@@ -392,7 +389,15 @@ export class ExchangePools implements PoolReader {
     return kept.flatMap((pool, index) => {
       const [base, quote] = [amounts[index * 2], amounts[index * 2 + 1]];
       if (!base || !quote || (base.mint !== mint && quote.mint !== mint)) return [];
-      return [fromSolana(pool.address, (DEX[pool.program] ?? LISTED_DEX[pool.program])!, { mint: base.mint, balance: base.amount }, { mint: quote.mint, balance: quote.amount })];
+      const own = base.mint === mint ? 0 : 1;
+      const entry = onMap.get(pool.address);
+      return [
+        {
+          ...fromSolana(pool.address, (DEX[pool.program] ?? LISTED_DEX[pool.program])!, { mint: base.mint, balance: base.amount }, { mint: quote.mint, balance: quote.amount }),
+          tokenVault: pool.vaults[own],
+          ...(entry ? this.fromMap(entry, mapAt, [base, quote][own]!.raw) : {}),
+        },
+      ];
     });
   }
 
@@ -483,7 +488,8 @@ export class ExchangePools implements PoolReader {
     let calls = 0;
     if (needsTrades(pool)) {
       calls += 1;
-      const { last, oldest, all } = await this.chain.records(pool.address);
+      // The account is as old as the pool, so its records answer both questions.
+      const { last, oldest, all } = await this.chain.records(pool.tokenVault ?? pool.address);
       answer.tradedToday = last !== null && last >= since;
       if (oldest !== null && dayOld === undefined) dayOld = oldest <= since ? true : all ? false : undefined;
     }

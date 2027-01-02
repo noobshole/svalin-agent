@@ -1,7 +1,7 @@
 /**
  * The Svalin Index for Solana: how much real money (SOL, USDC and USDT) sits in each token's pools, as
  * read from the pools' own accounts, graded by the same bands and the same 24-hour hold as the NEAR
- * Index. Pure; the reads are in solana-pools.ts.
+ * Index. Only pools in use count, as in the sell check. Pure; the reads are in solana-pools.ts.
  */
 import { BACKING_HOLD_MS, SOLANA_SELL_MONEY, tokenGradeFor, type SellMoney, type TokenGrade } from "@svalin-agent/shared";
 
@@ -9,7 +9,7 @@ import { onChainLabel } from "../lib/text.js";
 import { imitatedToken } from "../sell/imitation.js";
 import { partName, type MapPart, type MappedPool } from "../sell/pool-map.js";
 import { heldDepth, type BackingHistory } from "./near-tokens.js";
-import type { MoneyPool, PoolBalance } from "./solana-pools.js";
+import type { PoolBalance } from "./solana-pools.js";
 
 export const SOLANA_TOKEN_METHODOLOGY = "solana-token-backing-v1";
 
@@ -25,10 +25,10 @@ export const MAP_POOL_USD = 100;
 export const MAP_POOLS = 28;
 
 /**
- * A pool as remembered from build to build. Times are Unix seconds, 0 for unknown. Its money moved some
- * time after `movedSince`, and every build from `sameSince` on has read the same balance.
+ * A pool as remembered from build to build. Times are Unix seconds, 0 for unknown. Its tokens moved some
+ * time after `movedSince`, and every build from `sameSince` on has read the same number of them.
  */
-export type KnownPool = MoneyPool & { since: number; movedSince: number; sameSince: number; moneyRaw: number };
+export type KnownPool = PoolBalance & { since: number; movedSince: number; sameSince: number };
 
 /** Dollars in the money side of a pool. */
 export function moneyUsd(money: string, raw: number, prices: Record<SellMoney, number>): number {
@@ -49,23 +49,38 @@ export function tokensToKeep(backing: ReadonlyMap<string, number>, known: Readon
 }
 
 /**
- * This build's pools with what earlier builds knew: when each was first seen, since when its money is
- * known to have moved, and since when it has stood still. A pool whose balance changed between two builds was used after the first of them.
+ * This build's pools with what earlier builds knew: when each was first seen, since when its tokens are
+ * known to have moved, and since when they have stood still. A pool that holds more or fewer of its token than in the
+ * build before was used in between. Its money says less: collecting pump.fun's fees takes some out, and is no trade.
  * `created` is a start date its exchange gives, trusted only when it is not in the future.
  */
 export function rememberPools(previous: { at: number; pools: readonly KnownPool[] } | null, now: PoolBalance[], at: number, created: ReadonlyMap<string, number> = new Map()): KnownPool[] {
   const before = new Map(previous?.pools.map((pool) => [pool.address, pool]));
-  return now.map(({ tokenRaw: _, ...pool }) => {
+  return now.map((pool) => {
     const known = before.get(pool.address);
     const start = created.get(pool.address);
     const seen = Math.min(known?.since || at, start && start > 0 ? start : at);
-    const same = known?.moneyRaw === pool.moneyRaw;
+    const same = known?.tokenRaw === pool.tokenRaw;
     return { ...pool, since: seen, movedSince: known && !same ? previous!.at : (known?.movedSince ?? 0), sameSince: same ? known.sameSince : at };
   });
 }
 
-/** The pools whose money has not moved for a day: it is there, but nobody buys or sells. */
-export const idlePools = (pools: readonly KnownPool[], at: number): KnownPool[] => pools.filter((pool) => pool.sameSince <= at - BACKING_HOLD_MS / 1000);
+/** Real money by token: all of it, what sits in pools that count, and what sits in pools nobody used for a day. */
+export type TokenMoney = { all: ReadonlyMap<string, number>; counted: ReadonlyMap<string, number>; idle: ReadonlyMap<string, number> };
+
+/**
+ * A pool counts by the sell check's rule: it is a day old, and somebody used it within the last day. One that held
+ * the same number of tokens in every build of a whole day is idle: the money is there, but nobody buys or sells.
+ */
+export function moneyByUse(pools: readonly KnownPool[], prices: Record<SellMoney, number>, at: number): TokenMoney {
+  const dayAgo = at - BACKING_HOLD_MS / 1000;
+  const idle = (pool: KnownPool) => pool.sameSince <= dayAgo;
+  return {
+    all: backingOf(pools, prices),
+    counted: backingOf(pools.filter((pool) => pool.since <= dayAgo && !idle(pool)), prices),
+    idle: backingOf(pools.filter(idle), prices),
+  };
+}
 
 /** What the Index shows of a token beside its grade. */
 export type TokenFacts = { symbol: string | null; priceUsd: number | null };
@@ -74,9 +89,9 @@ export type SolanaRow = [mint: string, symbol: string, priceUsd: number | null, 
 export type SolanaNote = {
   /** This token's symbol copies a well-known one's. */
   imitates?: string;
-  /** Its pools hold this much now, but not for 24 hours yet, so the grade does not count it. */
+  /** Its pools in use hold this much now, but not for 24 hours yet, so the grade does not count all of it. */
   notYetHeldUsd?: number;
-  /** This much of its money sits in pools nobody used for 24 hours, and without it the grade would be lower. */
+  /** This much more sits in pools nobody used for 24 hours. The grade does not count it, and would be higher if it did. */
   idleUsd?: number;
 };
 export type SolanaTokenIndex = {
@@ -89,24 +104,27 @@ export type SolanaTokenIndex = {
 };
 
 /**
- * Grades every token whose pools hold enough for a D now or have held it for the last 24 hours. The rest
- * of Solana, millions of tokens, is not listed: a missing token has too little money to be graded.
+ * Grades every token on the money in its pools that count, and never on more than all its pools together have
+ * held for the last 24 hours. Listed is every token whose pools hold enough for a D, used or not. The rest
+ * of Solana, millions of tokens, is not: a missing token has too little money to be graded.
  */
-export function rateSolanaTokens(backing: ReadonlyMap<string, number>, idle: ReadonlyMap<string, number>, history: BackingHistory, facts: ReadonlyMap<string, TokenFacts>, prices: Record<SellMoney, number>, now: Date): SolanaTokenIndex {
+export function rateSolanaTokens(money: TokenMoney, history: BackingHistory, facts: ReadonlyMap<string, TokenFacts>, prices: Record<SellMoney, number>, now: Date): SolanaTokenIndex {
   const held = heldDepth(history, now.getTime(), true);
   const rows: SolanaRow[] = [];
   const notes: Record<string, SolanaNote> = {};
-  for (const [mint, usd] of backing) {
-    const backingUsd = Math.round(held.get(mint) ?? 0);
+  for (const [mint, usd] of money.all) {
+    const [counted, idle] = [money.counted.get(mint) ?? 0, money.idle.get(mint) ?? 0];
+    const most = held.get(mint) ?? 0;
+    const backingUsd = Math.round(Math.min(most, counted));
     const today = Math.round(usd);
     if (tokenGradeFor(backingUsd) === "F" && tokenGradeFor(today) === "F") continue;
     const { symbol, priceUsd } = facts.get(mint) ?? { symbol: null, priceUsd: null };
     const note: SolanaNote = {};
     const copied = imitatedToken(mint, symbol);
     if (copied) note.imitates = copied.symbol;
-    if (tokenGradeFor(today) !== tokenGradeFor(backingUsd) && today > backingUsd) note.notYetHeldUsd = today;
-    const unused = idle.get(mint) ?? 0;
-    if (tokenGradeFor(Math.min(backingUsd, usd - unused)) !== tokenGradeFor(backingUsd)) note.idleUsd = Math.round(unused);
+    const inUse = Math.round(usd - idle);
+    if (inUse > backingUsd && tokenGradeFor(inUse) !== tokenGradeFor(backingUsd)) note.notYetHeldUsd = inUse;
+    if (tokenGradeFor(Math.round(Math.min(most, counted + idle))) !== tokenGradeFor(backingUsd)) note.idleUsd = Math.round(idle);
     if (Object.keys(note).length > 0) notes[mint] = note;
     rows.push([mint, onChainLabel(symbol ?? undefined, 24) ?? `${mint.slice(0, 10)}…`, priceUsd === null ? null : Number(priceUsd.toPrecision(6)), backingUsd, tokenGradeFor(backingUsd)]);
   }
@@ -127,7 +145,7 @@ export function mapParts(pools: readonly KnownPool[], prices: Record<SellMoney, 
       .filter(({ usd }) => usd >= MAP_POOL_USD)
       .sort((a, b) => b.usd - a.usd)
       .slice(0, MAP_POOLS)
-      .map(({ pool }): MappedPool => [pool.address, pool.since, pool.movedSince, pool.moneyRaw]);
+      .map(({ pool }): MappedPool => [pool.address, pool.since, pool.movedSince, pool.tokenRaw]);
     if (kept.length > 0) parts.get(partName(token))!.tokens[token] = kept;
   }
   return parts;
