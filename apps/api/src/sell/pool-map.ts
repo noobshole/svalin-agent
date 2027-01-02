@@ -11,8 +11,8 @@
 import { callFetch } from "../lib/fetch.js";
 import { addressBytes } from "./program-address.js";
 
-/** One pool on the map: its address, when it was first seen and when its money last moved (Unix seconds, 0 for unknown), and the money it held, in raw units. */
-export type MappedPool = [address: string, since: number, movedSince: number, moneyRaw: number];
+/** One pool on the map: its address, when it was first seen and when its tokens last moved (Unix seconds, 0 for unknown), and how many of the token it held, in raw units. */
+export type MappedPool = [address: string, since: number, movedSince: number, tokenRaw: number];
 /** One part of the map: the tokens whose address starts with the same byte. */
 export type MapPart = {
   /** When the balances were read, in Unix seconds. */
@@ -22,7 +22,7 @@ export type MapPart = {
   tokens: Record<string, MappedPool[]>;
 };
 /** What the map knows of one token. `pools` is empty for a token that is not on it. */
-export type Mapped = { at: number; read: Record<string, number>; pools: { address: string; since: number; movedSince: number; moneyRaw: number }[] };
+export type Mapped = { at: number; read: Record<string, number>; pools: { address: string; since: number; movedSince: number; tokenRaw: number }[] };
 
 /** A map older than this no longer speaks for an exchange: a pool made since could be a day old by now. */
 export const MAP_SPEAKS_FOR_S = 24 * 60 * 60;
@@ -56,7 +56,7 @@ export class PoolMap {
     const part = await this.part(partName(mint));
     if (!part) return null;
     const known: unknown = Object.hasOwn(part.tokens, mint) ? part.tokens[mint] : [];
-    const pools = (Array.isArray(known) ? known : []).filter(isPool).map(([address, since, movedSince, moneyRaw]) => ({ address, since, movedSince, moneyRaw }));
+    const pools = (Array.isArray(known) ? known : []).filter(isPool).map(([address, since, movedSince, tokenRaw]) => ({ address, since, movedSince, tokenRaw }));
     return { at: part.at, read: part.read, pools };
   }
 

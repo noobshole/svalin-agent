@@ -43,6 +43,8 @@ export type PoolSnapshot = {
   buys24h: number | null;
   sells24h: number | null;
   volume24hUsd?: number | null;
+  /** The account that keeps this token for the pool, when the pool was read from Solana: every trade leaves a record there. */
+  tokenVault?: string;
   /** Solana's own records, where the list gives no start date: the pool was in use a day ago, and since then. */
   dayOld?: boolean;
   tradedToday?: boolean;

@@ -117,6 +117,13 @@ describe("the sell check on the exchanges' own pools", () => {
     expect(codes(sale)).toEqual(["no-real-money", "idle-money", "shown-vs-real"]);
   });
 
+  it("does not take pump.fun collecting a pool's fees for a trade", async () => {
+    // Seen on a real token on 31 December 2026: no trade in its only pool for a day, and its fees collected 23 hours ago.
+    const { check, calls } = world({ [TOKEN]: [{ address: OWN, exchange: "pumpswap", money: 1_000, lastTradeHours: 30, feesHours: 23 }] });
+    expect(await check()).toMatchObject({ verdict: "block", realMoneyUsd: 0, pools: [{ leftOut: "no-trades-in-24h" }] });
+    expect(calls.filter((call) => call === "getSignaturesForAddress")).toHaveLength(1);
+  });
+
   it("answers without an exchange that is down when the rest is enough, and refuses to judge when it is not", async () => {
     const pools: Pool[] = [
       { address: fake(1), exchange: "meteora", money: 1_000 },

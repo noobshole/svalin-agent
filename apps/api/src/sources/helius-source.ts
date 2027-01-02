@@ -252,7 +252,7 @@ export class HeliusPortfolioSource implements PortfolioSource {
     return (await this.readAccounts<VaultAccount>(accounts, { encoding: "jsonParsed" })).map((account) => {
       const info = account?.data?.parsed?.type === "account" ? account.data.parsed.info : undefined;
       const amount = Number(info?.tokenAmount?.uiAmountString ?? Number.NaN);
-      return info?.mint && Number.isFinite(amount) ? { mint: info.mint, amount } : null;
+      return info?.mint && Number.isFinite(amount) ? { mint: info.mint, amount, raw: Number(info.tokenAmount?.amount) } : null;
     });
   }
 

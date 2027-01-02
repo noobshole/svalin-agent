@@ -321,17 +321,20 @@ only v2 sees waits its 24 hours.
 ## Svalin Index for Solana: `solana-token-backing-v1`
 
 Built, not published yet. The same bands and the same 24-hour hold as on NEAR, for every Solana token with
-$3,000 or more behind it. A token's **real backing** is the SOL, USDC and USDT in its pools' own accounts.
+$3,000 or more in its pools. A token's **real backing** is the SOL, USDC and USDT in its pools' own accounts, counted by
+the sell check's rule: only in pools that are a day old and were used within the last day.
 
 - **Where the pools are.** Meteora (DLMM and DAMM v2), Raydium and Orca publish lists. PumpSwap, DLMM Pro, ZeroFi, Byreal,
   PancakeSwap and Orca's first pools, which its list leaves out, are looked through on Solana itself: PumpSwap once a day,
   the rest at each build. A list only says where a pool is. What it holds is read from the pool's two accounts on Solana,
   each of which must hold the token it is said to hold, and an account named by two pools counts once.
 - **Holding for 24 hours.** The first build grades nothing above F, because nothing has been seen for a day yet;
-  `notYetHeldUsd` shows what is there now. When builds are more than a day apart, the last reading before the 24 hours counts too.
-- **Money nobody uses.** The grade counts money that is there, used or not. When it would be lower without the pools whose
-  balance has not moved for 24 hours, `idleUsd` says how much sits in those. The sell check does not count such pools, so it can
-  block a token that has a grade here.
+  `notYetHeldUsd` shows what the pools in use hold now. When builds are more than a day apart, the last reading before the 24 hours counts too.
+- **Money nobody uses.** A pool that holds the same number of tokens in every build of 24 hours is idle: nobody bought or sold there. The
+  grade does not count its money, and when counting it would lift the grade, `idleUsd` says how much there is. Its tokens are compared and not its money, because
+  collecting pump.fun's fees takes a little money out and is no trade. The last use can be older than a day by the time between two
+  builds, and adding or removing liquidity counts as use, as does collecting the fees of a concentrated pool. A single small trade puts a pool's money back in the grade, as in the sell check.
+- **Money that moved.** Money taken from one pool and put in a new one starts its 24 hours again, so the grade can fall while the total stays the same.
 - **Outages.** Known pools are remembered, so an exchange that does not answer hides new pools only and lowers no grade.
   Solana refusing to answer stops the build, and an edition that loses a third of its tokens, or whose money jumps, is refused by the
   same guard as NEAR's.
@@ -384,7 +387,7 @@ in its reasons. The paid check does.
 
 ## Solana sell check
 
-`GET /v1/demo/sell/{mint}` (version `2026-12.6`, `apps/api/src/sell/`) answers one question about a
+`GET /v1/demo/sell/{mint}` (version `2026-12.7`, `apps/api/src/sell/`) answers one question about a
 Solana token: if I sell it now, what would I really get, and can anyone stop me? It is free, with
 its own daily allowance (30 per visitor) apart from the other free calls. The rules are one pure
 function (`engine.ts`). Two readers gather its inputs, each answer carries the time and the Solana
@@ -418,7 +421,7 @@ exchanges since 31 December 2026. Every answer's `attribution` names the source 
   with $2,000 or more of SOL, USDC and USDT behind it. The check then reads up to 28 of the token's mapped pools at once and
   searches only the launch curves. The map says where to look, never how much is there: every balance is still read from
   Solana for the answer, and an old map can only leave a pool out. It also saves questions about age and
-  trades: a pool first seen over a day ago is a day old, and one whose balance changed within a day is in use. An exchange
+  trades: a pool first seen over a day ago is a day old, and one that holds more or fewer of the token than within a day before is in use. An exchange
   not looked through for 24 hours is searched as before, and so is everything for a token that is not on the map or when
   the map cannot be read.
 - *CoinGecko* (`coingecko.ts`). The first 20 pools its on-chain API lists, the busiest first, with both
@@ -430,8 +433,11 @@ Orca and PumpSwap do not say in a way that can be relied on: on 26 December 2026
 over 24 hours ago is a marker, and a pool with a record older than it was in use a day ago
 (`getSignaturesForAddress`). Pools of a day and a few minutes can still count as new. Pools found on
 Solana are asked for their latest transactions too, for the no-trades rule, and for a quiet pool that
-one call answers both questions. Any transaction counts there, and collecting a pool's fees is one, so
-a pool can still count more than a day after its last trade. The biggest pools paired with SOL, USDC or USDT are asked about first,
+one call answers both questions. It is asked of the account that keeps the token for the pool, which every trade
+names. The pool's own record also names whoever collects its fees, which pump.fun's programs do often and which is
+no trade: on 31 December 2026 that alone made a pool count that nobody had traded in for a day. Adding or
+removing liquidity still counts as use, and so do collecting the fees of a concentrated pool and a market maker's
+price update on ZeroFi. A pump.fun curve is asked about by its own address. The biggest pools paired with SOL, USDC or USDT are asked about first,
 up to 6 calls for the token and 2 for one it is sold through; 2 of the 6 are kept for a pool paired with
 another token. A pool left over is `too-small` and not counted, so a token whose money sits behind many
 bigger pools that turn out new or idle can be judged worse than it is.
@@ -600,6 +606,7 @@ in a day, and which a real route sold for less than a cent on 3 December (block)
   vaults on Solana. 2026-12.4 drops a transfer fee the token has already replaced. 2026-12.5 lists
   the powers of a listed issuer of tokenized assets as information. 2026-12.6 can read the pools from
   the exchanges and Solana, where a pool's age comes from Solana's own records, a volume stands in for
-  the count of trades, and pools too small to look up are left out.
+  the count of trades, and pools too small to look up are left out. 2026-12.7 no longer takes the collecting of a pool's
+  fees for a trade.
 - The issuer list is only as fresh as its last build: a token an issuer launched since, or one
   CoinGecko does not list, gets the plain rules until the list is built again.
