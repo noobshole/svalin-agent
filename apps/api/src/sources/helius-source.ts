@@ -4,6 +4,7 @@ import { FEW_TRANSACTIONS, portfolioOverviewSchema, SOLANA_BURN_ADDRESS, SOLANA_
 
 import { ApiError, tokenAddressError } from "../lib/errors.js";
 import { callFetch } from "../lib/fetch.js";
+import { MAX_TRANSACTION_VERSION } from "../lib/solana.js";
 import { HIDDEN_NAME, onChainLabel } from "../lib/text.js";
 import type { RecipientSignals } from "../risk/check.js";
 import type { ParsedMintAccount } from "../sell/mint.js";
@@ -56,8 +57,6 @@ const SIGNATURE_CAP = 1000;
 const ACCOUNTS_PER_CALL = 100;
 /** The payer's recent transactions read for the look-alike and first-payment checks. */
 const PAYER_HISTORY = 15;
-/** The newest Solana transaction version Svalin parses; older RPC defaults refuse version 1. */
-const MAX_TRANSACTION_VERSION = 1;
 /** Records read to find one that went through: bots leave long runs of failed transactions on a busy pool. */
 const RECORDS_READ = 100;
 const DAY_SECONDS = 24 * 60 * 60;

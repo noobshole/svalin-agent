@@ -6,6 +6,7 @@
 import { ApiError } from "../lib/errors.js";
 import { fastNearTx } from "../lib/fastnear.js";
 import { callFetch } from "../lib/fetch.js";
+import { MAX_TRANSACTION_VERSION } from "../lib/solana.js";
 
 type FetchLike = typeof fetch;
 
@@ -66,7 +67,7 @@ export async function solanaPaymentsByReference(options: {
   const fresh = succeeded.length > 0 && options.unread ? await options.unread(succeeded) : succeeded;
   const transactions = await Promise.all(
     fresh.map((signature) =>
-      rpc<SolanaTransaction | null>("getTransaction", [signature, { encoding: "jsonParsed", commitment: "confirmed", maxSupportedTransactionVersion: 0 }]),
+      rpc<SolanaTransaction | null>("getTransaction", [signature, { encoding: "jsonParsed", commitment: "confirmed", maxSupportedTransactionVersion: MAX_TRANSACTION_VERSION }]),
     ),
   );
   return fresh.flatMap((signature, index) => {
